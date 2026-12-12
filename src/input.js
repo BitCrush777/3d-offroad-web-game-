@@ -67,11 +67,6 @@ export function createInputManager({ canvasContainer, cameraRig, callbacks }) {
   let gasPointerId = null;
   let brakePointerId = null;
 
-  // Center-screen orbit drag pointer state
-  let orbitPointerId = null;
-  let lastOrbitX = 0;
-  let lastOrbitY = 0;
-
   // Smooth analog ramp values for keyboard feel
   let smoothThrottle = 0;
   let smoothBrake = 0;
@@ -302,6 +297,14 @@ export function createInputManager({ canvasContainer, cameraRig, callbacks }) {
       case 'Equal':
         if (drivingEnabled) adjustTirePsi(DRIVETRAIN_SPEC.psiStep);
         break;
+      case 'KeyQ':
+      case 'NumpadAdd':
+        cameraRig?.zoomByStep?.(-1.5);
+        break;
+      case 'KeyZ':
+      case 'NumpadSubtract':
+        cameraRig?.zoomByStep?.(1.5);
+        break;
       default:
         break;
     }
@@ -333,8 +336,11 @@ export function createInputManager({ canvasContainer, cameraRig, callbacks }) {
     }
   }
 
-  function onGlobalPointerDown() {
+  function onGlobalPointerDown(e) {
     triggerFirstInteraction();
+    if (e.target && e.target.closest?.('.menu-drawer, .hud-popover, [data-scrollable]')) {
+      return;
+    }
   }
 
   function clearAllHeldInputs() {
@@ -357,44 +363,7 @@ export function createInputManager({ canvasContainer, cameraRig, callbacks }) {
     updatePedalVisual(elGasFill, elGasPct, elPedalGas, 0);
     updatePedalVisual(elBrakeFill, elBrakePct, elPedalBrake, 0);
 
-    orbitPointerId = null;
-    cameraRig.setDragging(false);
-  }
-
-  // ---------------------------------------------------------------------------
-  // 2. Canvas Orbit Drag (Mouse-Drag + Single-Finger Touch) & Scroll Zoom
-  // ---------------------------------------------------------------------------
-  function onCanvasPointerDown(e) {
-    if (!drivingEnabled) return;
-    if (orbitPointerId !== null) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-
-    orbitPointerId = e.pointerId;
-    lastOrbitX = e.clientX;
-    lastOrbitY = e.clientY;
-    canvasContainer.setPointerCapture?.(e.pointerId);
-    cameraRig.setDragging(true);
-  }
-
-  function onCanvasPointerMove(e) {
-    if (e.pointerId !== orbitPointerId) return;
-    const dx = e.clientX - lastOrbitX;
-    const dy = e.clientY - lastOrbitY;
-    lastOrbitX = e.clientX;
-    lastOrbitY = e.clientY;
-    cameraRig.addOrbitDelta(dx, dy);
-  }
-
-  function onCanvasPointerUp(e) {
-    if (e.pointerId !== orbitPointerId) return;
-    orbitPointerId = null;
-    cameraRig.setDragging(false);
-  }
-
-  function onCanvasWheel(e) {
-    if (!drivingEnabled) return;
-    e.preventDefault();
-    cameraRig.addZoomDelta(e.deltaY);
+    cameraRig?.clearPointers?.();
   }
 
   // ---------------------------------------------------------------------------
@@ -579,11 +548,6 @@ export function createInputManager({ canvasContainer, cameraRig, callbacks }) {
     e.preventDefault();
   }
 
-  canvasContainer.addEventListener('pointerdown', onCanvasPointerDown);
-  canvasContainer.addEventListener('pointermove', onCanvasPointerMove);
-  canvasContainer.addEventListener('pointerup', onCanvasPointerUp);
-  canvasContainer.addEventListener('pointercancel', onCanvasPointerUp);
-  canvasContainer.addEventListener('wheel', onCanvasWheel, { passive: false });
   canvasContainer.addEventListener('contextmenu', preventContextMenu);
   elSteerLeft?.addEventListener('contextmenu', preventContextMenu);
   elSteerRight?.addEventListener('contextmenu', preventContextMenu);
@@ -659,11 +623,6 @@ export function createInputManager({ canvasContainer, cameraRig, callbacks }) {
     window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('pointerdown', onGlobalPointerDown);
     window.removeEventListener('blur', clearAllHeldInputs);
-    canvasContainer.removeEventListener('pointerdown', onCanvasPointerDown);
-    canvasContainer.removeEventListener('pointermove', onCanvasPointerMove);
-    canvasContainer.removeEventListener('pointerup', onCanvasPointerUp);
-    canvasContainer.removeEventListener('pointercancel', onCanvasPointerUp);
-    canvasContainer.removeEventListener('wheel', onCanvasWheel);
     canvasContainer.removeEventListener('contextmenu', preventContextMenu);
     elSteerLeft?.removeEventListener('contextmenu', preventContextMenu);
     elSteerRight?.removeEventListener('contextmenu', preventContextMenu);

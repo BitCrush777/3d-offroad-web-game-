@@ -103,6 +103,7 @@ export function createUI({
   // Unified Slide-Over ☰ MENU Drawer
   const elMenuBackdrop = document.getElementById('menu-backdrop');
   const elMenuDrawer = document.getElementById('menu-drawer');
+  const elMenuBody = document.getElementById('menu-body');
   const elBtnMenuClose = document.getElementById('btn-menu-close');
   const elBtnMenuResume = document.getElementById('btn-menu-resume');
 
@@ -459,13 +460,25 @@ export function createUI({
     el.addEventListener('pointerup', (e) => e.stopPropagation());
   }
 
+  // Scroll-safe isolation for scrollable drawers/panels: stops bubbling to 3D orbit/zoom
+  // while NEVER calling preventDefault() so native touch & wheel scrolling work seamlessly.
+  function isolateScrollablePanel(el) {
+    if (!el) return;
+    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    el.addEventListener('touchmove', (e) => e.stopPropagation(), { passive: true });
+    el.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+  }
+
   blockCanvasPointers(elWinchControls);
-  blockCanvasPointers(elMenuDrawer);
   blockCanvasPointers(elMenuBackdrop);
-  blockCanvasPointers(elSetupPanel);
-  blockCanvasPointers(elTelemetryPanel);
   blockCanvasPointers(elBtnMenu);
   blockCanvasPointers(elBtnSetupDrawer);
+
+  isolateScrollablePanel(elMenuDrawer);
+  isolateScrollablePanel(elMenuBody);
+  isolateScrollablePanel(elSetupPanel);
+  isolateScrollablePanel(elTelemetryPanel);
 
   // Winch HOLD: REEL button (pointer capture + stopPropagation)
   if (elBtnWinchReel) {

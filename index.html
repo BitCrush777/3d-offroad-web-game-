@@ -243,7 +243,7 @@
           </div>
 
           <!-- Clean 4x4 Popover Drawer (Anchored below Top-Right on Mobile; right-docked on Desktop) -->
-          <section id="setup-4x4-panel" class="setup-panel is-hidden" aria-label="4x4 Drivetrain Setup">
+          <section id="setup-4x4-panel" class="setup-panel hud-popover is-hidden" aria-label="4x4 Drivetrain Setup">
             <div class="setup-row" role="group" aria-label="Transfer Case">
               <span class="setup-label">Drive <kbd>G</kbd></span>
               <div class="segmented-control">
@@ -301,7 +301,7 @@
         <!-- =========================================================
              COLLAPSIBLE TELEMETRY DEBUG PANEL (H key or Menu toggle)
              ========================================================= -->
-        <aside id="telemetry-panel" class="telemetry-panel is-hidden" aria-label="Vehicle Telemetry">
+        <aside id="telemetry-panel" class="telemetry-panel is-hidden" data-scrollable="true" aria-label="Vehicle Telemetry">
           <div class="telemetry-row">
             <span class="telemetry-label">Perf / Profile</span>
             <span id="tel-perf" class="telemetry-val">60 FPS · Desktop</span>
@@ -480,7 +480,7 @@
             </button>
           </div>
 
-          <div class="menu-drawer-body">
+          <div id="menu-body" class="menu-body menu-drawer-body" data-scrollable="true">
             <!-- Section 1: Quick Actions (2x2 Tactile Grid) -->
             <div class="menu-section">
               <div class="menu-section-head">

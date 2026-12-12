@@ -88,6 +88,19 @@ body {
   touch-action: none;
 }
 
+/* Allow vertical touch scrolling inside scrollable menus/panels even when dragging on buttons */
+#hud-root .menu-body,
+#hud-root .menu-body *,
+#hud-root [data-scrollable],
+#hud-root [data-scrollable] * {
+  touch-action: pan-y;
+}
+
+#hud-root .menu-body input[type='range'],
+#hud-root [data-scrollable] input[type='range'] {
+  touch-action: pan-x pan-y;
+}
+
 .is-hidden {
   display: none !important;
 }
@@ -922,7 +935,7 @@ body {
   right: var(--safe-right);
   z-index: 45;
   width: min(326px, calc(100dvw - 24px));
-  max-height: 88dvh;
+  max-height: calc(100dvh - 24px);
   border-radius: 12px;
   background-color: rgba(14, 18, 17, 0.94);
   backdrop-filter: blur(10px);
@@ -972,16 +985,38 @@ body {
   background-color: rgba(255, 255, 255, 0.12);
 }
 
+.menu-body,
 .menu-drawer-body {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+  overflow-x: hidden;
+  touch-action: pan-y !important;
   overscroll-behavior: contain;
-  touch-action: pan-y;
-  padding: 10px 12px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 158, 11, 0.45) rgba(255, 255, 255, 0.06);
+  padding: 10px 12px max(20px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.menu-body::-webkit-scrollbar,
+.menu-drawer-body::-webkit-scrollbar {
+  width: 5px;
+}
+
+.menu-body::-webkit-scrollbar-track,
+.menu-drawer-body::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 999px;
+}
+
+.menu-body::-webkit-scrollbar-thumb,
+.menu-drawer-body::-webkit-scrollbar-thumb {
+  background: rgba(245, 158, 11, 0.48);
+  border-radius: 999px;
 }
 
 .menu-section {

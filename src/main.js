@@ -142,6 +142,7 @@ async function initApp() {
   vehicle.setGraphicsTier(textures.meta.vehicleLodTier);
   vehicle.setHeadlightShadowEnabled(Boolean(textures.meta.headlightShadows));
   const cameraRig = createCameraRig(initialVp.width / Math.max(1, initialVp.height));
+  cameraRig.bindViewportControls(container);
   const postfx = createPostFX(renderer, scene, cameraRig.camera);
   postfx.setGraphicsTier(textures.meta);
   postfx.setSize(initialVp.width, initialVp.height, resolveEffectiveDpr(textures.meta));
@@ -619,8 +620,8 @@ async function initApp() {
       // Keep tight shadow frustum centered on the 4x4 rig across valley & ridge elevation
       world.updateSunFollow(telemetry.position);
 
-      // Update exponential-damped showcase / chase camera
-      cameraRig.update(rawDt, telemetry);
+      // Update exponential-damped showcase / chase camera with terrain collision guard
+      cameraRig.update(rawDt, telemetry, terrain);
 
       // Update procedural Web Audio channels (engine, tire, river, winch, rain patter, underwater muffle)
       sound.update({
@@ -666,6 +667,7 @@ async function initApp() {
     window.removeEventListener('orientationchange', onResize);
     window.visualViewport?.removeEventListener('resize', onResize);
     input.dispose();
+    cameraRig.dispose();
     ui.dispose();
     winch.dispose();
     sound.dispose();
