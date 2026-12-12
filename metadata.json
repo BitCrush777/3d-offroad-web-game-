@@ -1,0 +1,6 @@
+{
+  "name": "Low Range: Offroad 4x4 Web",
+  "description": "Browser-based 3D off-road 4x4 proving ground with golden-hour PBR lighting, a lifted expedition SUV, fixed-timestep physics, and desktop/mobile touch controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
