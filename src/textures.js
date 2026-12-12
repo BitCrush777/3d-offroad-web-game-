@@ -1841,6 +1841,230 @@ function createTireTrackTextures(anisotropy) {
   };
 }
 
+/**
+ * Procedural Interior Dashboard Matte Pebble-Grain Leather PBR Normal & Roughness Maps
+ * Tileable 512px (256px mobile/LOW) automotive cabin grain with 8x8 repeat.
+ */
+function createInteriorLeatherTextures(size, anisotropy) {
+  const heightCanvas = makeCanvas(size);
+  const hCtx = heightCanvas.getContext('2d');
+  const roughCanvas = makeCanvas(size);
+  const rCtx = roughCanvas.getContext('2d');
+
+  const hImg = hCtx.createImageData(size, size);
+  const rImg = rCtx.createImageData(size, size);
+  const hd = hImg.data;
+  const rd = rImg.data;
+
+  // Multi-scale pebble grain using seamless Worley cell domes + subtle crease valleys
+  const cells = 38;
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const gx = u * cells;
+      const gy = v * cells;
+      const ix = Math.floor(gx);
+      const iy = Math.floor(gy);
+      const fx = gx - ix;
+      const fy = gy - iy;
+
+      let minD = 9.0;
+      let secondD = 9.0;
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          const cx = ((ix + ox) % cells + cells) % cells;
+          const cy = ((iy + oy) % cells + cells) % cells;
+          const h1 = Math.sin(cx * 127.1 + cy * 311.7) * 43758.5453;
+          const h2 = Math.sin(cx * 269.5 + cy * 183.3) * 43758.5453;
+          const jx = (h1 - Math.floor(h1)) * 0.68 + 0.16;
+          const jy = (h2 - Math.floor(h2)) * 0.68 + 0.16;
+          const dx = ox + jx - fx;
+          const dy = oy + jy - fy;
+          const d = Math.hypot(dx, dy);
+          if (d < minD) {
+            secondD = minD;
+            minD = d;
+          } else if (d < secondD) {
+            secondD = d;
+          }
+        }
+      }
+
+      const ridge = Math.min(1, Math.max(0, (secondD - minD) * 2.5));
+      const dome = Math.pow(ridge, 0.54);
+      const micro =
+        (Math.sin(u * Math.PI * 72 + v * Math.PI * 56) * 0.5 + 0.5) * 0.1;
+      const hVal = Math.min(255, Math.max(0, Math.round((dome * 0.9 + micro) * 255)));
+      // Raised pebble crowns get subtle satin sheen, deep grain pores stay matte
+      const rVal = Math.min(255, Math.max(0, Math.round((0.92 - dome * 0.14) * 255)));
+
+      const idx = (y * size + x) * 4;
+      hd[idx] = hVal;
+      hd[idx + 1] = hVal;
+      hd[idx + 2] = hVal;
+      hd[idx + 3] = 255;
+
+      rd[idx] = rVal;
+      rd[idx + 1] = rVal;
+      rd[idx + 2] = rVal;
+      rd[idx + 3] = 255;
+    }
+  }
+
+  hCtx.putImageData(hImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  const normalMap = createSobelNormalFromCanvas(heightCanvas, size, 2.2, anisotropy);
+  normalMap.repeat.set(8, 8);
+  const roughnessMap = finalizeTexture(roughCanvas, false, anisotropy, true);
+  roughnessMap.repeat.set(8, 8);
+
+  return { normalMap, roughnessMap };
+}
+
+/**
+ * Procedural Directional Brushed Aluminum / Satin Silver Interior Trim PBR Maps
+ * Fine horizontal brushed streaks for AC vent bezels, console U-trim & steering wheel spokes.
+ */
+function createBrushedSilverTextures(size, anisotropy) {
+  const roughCanvas = makeCanvas(size);
+  const rCtx = roughCanvas.getContext('2d');
+  const heightCanvas = makeCanvas(size);
+  const hCtx = heightCanvas.getContext('2d');
+
+  const rImg = rCtx.createImageData(size, size);
+  const hImg = hCtx.createImageData(size, size);
+  const rd = rImg.data;
+  const hd = hImg.data;
+
+  for (let y = 0; y < size; y++) {
+    const rowSeed = Math.sin(y * 91.7) * 43758.5453;
+    const rowStreak = rowSeed - Math.floor(rowSeed);
+    const fineBand = Math.sin(y * 1.85) * 0.5 + 0.5;
+    for (let x = 0; x < size; x++) {
+      const micro = Math.sin(x * 0.14 + y * 23.1) * 0.5 + 0.5;
+      const streak = rowStreak * 0.62 + fineBand * 0.22 + micro * 0.16;
+      const rVal = Math.min(255, Math.max(0, Math.round((0.24 + streak * 0.2) * 255)));
+      const hVal = Math.min(255, Math.max(0, Math.round((0.42 + streak * 0.32) * 255)));
+      const idx = (y * size + x) * 4;
+      rd[idx] = rVal;
+      rd[idx + 1] = rVal;
+      rd[idx + 2] = rVal;
+      rd[idx + 3] = 255;
+
+      hd[idx] = hVal;
+      hd[idx + 1] = hVal;
+      hd[idx + 2] = hVal;
+      hd[idx + 3] = 255;
+    }
+  }
+
+  rCtx.putImageData(rImg, 0, 0);
+  hCtx.putImageData(hImg, 0, 0);
+
+  const roughnessMap = finalizeTexture(roughCanvas, false, anisotropy, true);
+  roughnessMap.repeat.set(4, 4);
+  const normalMap = createSobelNormalFromCanvas(heightCanvas, size, 0.75, anisotropy);
+  normalMap.repeat.set(4, 4);
+
+  return { roughnessMap, normalMap };
+}
+
+/**
+ * Procedural Honeycomb / Hexagonal Quilted Stitched Leather Seat Center PBR Maps
+ * Matches the dark charcoal stitched hexagonal bolsters visible in modern off-road SUVs.
+ */
+function createSeatQuiltTextures(size, anisotropy) {
+  const albedoCanvas = makeCanvas(size);
+  const aCtx = albedoCanvas.getContext('2d');
+  const heightCanvas = makeCanvas(size);
+  const hCtx = heightCanvas.getContext('2d');
+
+  // Deep charcoal matte leather base
+  aCtx.fillStyle = '#1e2024';
+  aCtx.fillRect(0, 0, size, size);
+  hCtx.fillStyle = 'rgb(215, 215, 215)';
+  hCtx.fillRect(0, 0, size, size);
+
+  // Tileable hexagonal honeycomb cushion pads + recessed stitch channels
+  const cols = 6;
+  const rows = 7;
+  const dx = size / cols;
+  const dy = size / rows;
+  const r = dx * 0.56;
+
+  function drawHex(ctx, cx, cy, rad) {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const ang = (Math.PI / 3) * i + Math.PI / 6;
+      const px = cx + Math.cos(ang) * rad;
+      const py = cy + Math.sin(ang) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  for (let row = -1; row <= rows + 1; row++) {
+    for (let col = -1; col <= cols + 1; col++) {
+      const cx = (col + (row % 2 !== 0 ? 0.5 : 0)) * dx;
+      const cy = row * dy;
+
+      // Soft pillowed height dome per hex cell
+      const hGrad = hCtx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 1.05);
+      hGrad.addColorStop(0.0, 'rgb(245, 245, 245)');
+      hGrad.addColorStop(0.74, 'rgb(190, 190, 190)');
+      hGrad.addColorStop(1.0, 'rgb(64, 64, 64)');
+      drawHex(hCtx, cx, cy, r * 0.96);
+      hCtx.fillStyle = hGrad;
+      hCtx.fill();
+
+      // Recessed stitched crease in height map
+      drawHex(hCtx, cx, cy, r * 0.96);
+      hCtx.strokeStyle = 'rgb(24, 24, 24)';
+      hCtx.lineWidth = Math.max(2, size / 96);
+      hCtx.stroke();
+
+      // Subtle darker crease + crisp contrast charcoal-silver stitch dashes on albedo
+      const aGrad = aCtx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
+      aGrad.addColorStop(0.0, '#25282d');
+      aGrad.addColorStop(0.8, '#1c1f23');
+      aGrad.addColorStop(1.0, '#121417');
+      drawHex(aCtx, cx, cy, r * 0.96);
+      aCtx.fillStyle = aGrad;
+      aCtx.fill();
+
+      // Perforated breathable leather micro-dots in cell center
+      aCtx.fillStyle = '#141619';
+      const dotR = Math.max(0.8, size / 280);
+      for (let py = -1; py <= 1; py++) {
+        for (let px = -1; px <= 1; px++) {
+          aCtx.beginPath();
+          aCtx.arc(cx + px * r * 0.28, cy + py * r * 0.28, dotR, 0, Math.PI * 2);
+          aCtx.fill();
+        }
+      }
+
+      // Crisp dashed stitch line along hex edges
+      aCtx.save();
+      drawHex(aCtx, cx, cy, r * 0.95);
+      aCtx.strokeStyle = '#3b4048';
+      aCtx.lineWidth = Math.max(1.1, size / 200);
+      aCtx.setLineDash([Math.max(3, size / 68), Math.max(2.5, size / 85)]);
+      aCtx.stroke();
+      aCtx.restore();
+    }
+  }
+
+  const map = finalizeTexture(albedoCanvas, true, anisotropy, true);
+  map.repeat.set(3, 3);
+  const normalMap = createSobelNormalFromCanvas(heightCanvas, size, 3.2, anisotropy);
+  normalMap.repeat.set(3, 3);
+
+  return { map, normalMap };
+}
+
 function yieldFrame() {
   return new Promise((resolve) => {
     if (typeof requestAnimationFrame === 'function') {
@@ -1928,6 +2152,9 @@ function assembleTextureSuite(cfg, parts) {
       parts.tireTrack,
       parts.vehicleBody,
       parts.vehicleBedliner,
+      parts.interiorLeather,
+      parts.brushedSilver,
+      parts.seatQuilt,
       parts.wheelMetal,
       parts.bark,
       parts.foliageCard,
@@ -2001,11 +2228,20 @@ export async function createProceduralTexturesAsync(
       },
     },
     {
-      label: 'Building Automotive Clearcoat & Panel Atlas...',
+      label: 'Building Automotive Clearcoat & Cabin Leather...',
       run: () => {
         parts.paintFlakeNormal = createPaintFlakeNormalTexture(cfg.paintFlakeSize, cfg.anisotropy);
         parts.vehicleBody = createVehicleBodyAtlas(cfg.vehicleAtlasSize, cfg.anisotropy);
         parts.vehicleBedliner = createBedlinerTextures(Math.min(cfg.microSize, 512), cfg.anisotropy);
+        parts.interiorLeather = createInteriorLeatherTextures(
+          cfg.tier === 'LOW' ? 256 : 512,
+          cfg.anisotropy
+        );
+        parts.brushedSilver = createBrushedSilverTextures(256, cfg.anisotropy);
+        parts.seatQuilt = createSeatQuiltTextures(
+          cfg.tier === 'LOW' ? 256 : 512,
+          cfg.anisotropy
+        );
         parts.bodyMetal = createBodyMetalTextures(256, cfg.anisotropy);
       },
     },
@@ -2058,6 +2294,15 @@ export function createProceduralTextures(renderer, requestedTier = DEFAULT_TEXTU
     paintFlakeNormal: createPaintFlakeNormalTexture(cfg.paintFlakeSize, cfg.anisotropy),
     vehicleBody: createVehicleBodyAtlas(cfg.vehicleAtlasSize, cfg.anisotropy),
     vehicleBedliner: createBedlinerTextures(Math.min(cfg.microSize, 512), cfg.anisotropy),
+    interiorLeather: createInteriorLeatherTextures(
+      cfg.tier === 'LOW' ? 256 : 512,
+      cfg.anisotropy
+    ),
+    brushedSilver: createBrushedSilverTextures(256, cfg.anisotropy),
+    seatQuilt: createSeatQuiltTextures(
+      cfg.tier === 'LOW' ? 256 : 512,
+      cfg.anisotropy
+    ),
     bodyMetal: createBodyMetalTextures(256, cfg.anisotropy),
     tire: createTireTextures(cfg.tireSize, cfg.anisotropy),
     wheelMetal: createWheelMetalTextures(Math.min(cfg.microSize, 512), cfg.anisotropy),

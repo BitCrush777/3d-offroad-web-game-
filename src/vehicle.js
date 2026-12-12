@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
   COLORS,
   DEVICE,
@@ -9,6 +10,7 @@ import {
   SUSPENSION_SPEC,
   VEHICLE_SPEC,
 } from './config.js';
+import { createCockpitInterior } from './cockpit.js';
 
 // Pre-allocated scratch math helpers (Zero GC inside physics/render loop)
 const _vec3A = new THREE.Vector3();
@@ -699,7 +701,7 @@ export function createVehicle(scene, physics, textures, options = {}) {
     envMapIntensity: 0.85,
   });
 
-  // Flush Reflective Tinted Automotive Glass & Clear Headlight Lens Covers
+  // Flush Reflective Tinted Automotive Glass (Rear doors, Cargo, Tailgate & Lens Covers)
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x0a1014,
     roughness: 0.05,
@@ -711,6 +713,20 @@ export function createVehicle(scene, physics, textures, options = {}) {
     depthWrite: false,
     side: THREE.DoubleSide,
     envMapIntensity: 1.6,
+  });
+
+  // Front Windshield & Front Side Door Glass (drops to crystal-clear opacity 0.14 in COCKPIT view!)
+  const frontGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0b1217,
+    roughness: 0.04,
+    metalness: 0.08,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    transparent: true,
+    opacity: 0.56,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    envMapIntensity: 1.55,
   });
 
   // Chrome Reflector Dishes, Hawse Fairlead, Grille Emblem & Mirror Glass
@@ -728,13 +744,6 @@ export function createVehicle(scene, physics, textures, options = {}) {
     roughness: 0.48,
     metalness: 0.22,
     envMapIntensity: 1.0,
-  });
-
-  // Dark Matte Interior Cabin (Dashboard, Console, Bucket Seats, Bench)
-  const interiorMat = new THREE.MeshStandardMaterial({
-    color: COLORS.interiorDark,
-    roughness: 0.88,
-    metalness: 0.06,
   });
 
   // Emissive Multi-Layer Headlight LED Halo Rings & Central Projector Lenses
@@ -827,9 +836,9 @@ export function createVehicle(scene, physics, textures, options = {}) {
     charcoalMat,
     bedlinerMat,
     glassMat,
+    frontGlassMat,
     chromeMetalMat,
     accentPropsMat,
-    interiorMat,
     ledHaloMat,
     brakeTailMat,
     reverseLightMat,
@@ -842,7 +851,7 @@ export function createVehicle(scene, physics, textures, options = {}) {
   );
 
   // ---------------------------------------------------------------------------
-  // 2. Root Chassis Group & Static Geometry Merge Buckets (Strictly < 20 DCs!)
+  // 2. Root Chassis Group & Static Geometry Merge Buckets (Strictly < 32 DCs!)
   // ---------------------------------------------------------------------------
   const chassisGroup = new THREE.Group();
   chassisGroup.name = 'ExpeditionSUV_Chassis';
@@ -856,12 +865,12 @@ export function createVehicle(scene, physics, textures, options = {}) {
   const charcoalParts = [];
   const blackParts = [];
   const glassParts = [];
+  const frontGlassParts = [];
   const chromeParts = [];
   const accentParts = [];
   const headlightEmissiveParts = [];
   const brakeEmissiveParts = [];
   const reverseEmissiveParts = [];
-  const interiorParts = [];
 
   // Exact Proportions matching 4-View Showcase & Phase 1-4 Physics
   const bodyW = VEHICLE_SPEC.bodyWidth; // 1.84m
@@ -1150,12 +1159,24 @@ export function createVehicle(scene, physics, textures, options = {}) {
       pushBox(chromeParts, 0.016, 0.02, 0.02, side * (halfW + 0.016), ly(1.265), hz + 0.065);
     });
 
-    // Rectangular Side Wing Mirrors on Dual Sturdy Black Arms
-    const armX = side * (cabinWBot * 0.5 + 0.065);
-    pushBox(blackParts, 0.13, 0.024, 0.032, armX, ly(1.42), -0.58);
-    pushBox(blackParts, 0.13, 0.024, 0.032, armX, ly(1.52), -0.58);
-    pushBox(blackParts, 0.125, 0.175, 0.052, side * (cabinWBot * 0.5 + 0.145), ly(1.47), -0.56);
-    pushBox(chromeParts, 0.105, 0.15, 0.012, side * (cabinWBot * 0.5 + 0.145), ly(1.47), -0.532);
+    // Sleek Aerodynamic Sculpted Wing Mirrors on Single Contoured Arm + Inset Reflective Glass
+    const mirrorArmGeo = new RoundedBoxGeometry(0.115, 0.028, 0.034, 2, 0.01);
+    mirrorArmGeo.rotateZ(side * 0.14);
+    mirrorArmGeo.translate(side * (cabinWBot * 0.5 + 0.052), ly(1.445), -0.59);
+    blackParts.push(normalizeForMerge(mirrorArmGeo));
+    mirrorArmGeo.dispose();
+
+    const mirrorHousingGeo = new RoundedBoxGeometry(0.145, 0.128, 0.058, 3, 0.022);
+    mirrorHousingGeo.rotateY(-side * 0.09);
+    mirrorHousingGeo.translate(side * (cabinWBot * 0.5 + 0.135), ly(1.468), -0.575);
+    blackParts.push(normalizeForMerge(mirrorHousingGeo));
+    mirrorHousingGeo.dispose();
+
+    const mirrorGlassGeo = new RoundedBoxGeometry(0.122, 0.104, 0.008, 2, 0.003);
+    mirrorGlassGeo.rotateY(-side * 0.09);
+    mirrorGlassGeo.translate(side * (cabinWBot * 0.5 + 0.136), ly(1.468), -0.546);
+    chromeParts.push(normalizeForMerge(mirrorGlassGeo));
+    mirrorGlassGeo.dispose();
   });
 
   // Beveled Matte-Charcoal Roof Cap (layered stepped automotive crown)
@@ -1169,24 +1190,26 @@ export function createVehicle(scene, physics, textures, options = {}) {
   pushBox(blackParts, cabinWTop - 0.06, 0.038, 0.045, 0, ly(yRoof - 0.012), aTopZ);
   pushBox(charcoalParts, cabinWTop - 0.02, 0.065, 0.09, 0, ly(yRoof - 0.015), 2.18);
 
-  // Flush Tinted Glass Panes (Windshield, 4 Side Door Windows, 2 Rear Cargo Windows, Split Rear Tailgate Glass)
+  // Flush Glass Panes: Front Windshield & Front Door Windows -> frontGlassParts (clear in Cockpit!)
   const wsGeo = new THREE.PlaneGeometry(cabinWTop - 0.04, aLen - 0.04);
   wsGeo.rotateX(aRad);
   wsGeo.translate(0, ly(yBeltline + glassH * 0.5), (aBaseZ + aTopZ) * 0.5 - 0.008);
-  glassParts.push(normalizeForMerge(wsGeo));
+  frontGlassParts.push(normalizeForMerge(wsGeo));
   wsGeo.dispose();
 
-  // Dual Front Windshield Wipers resting at windshield base
-  [-0.36, 0.24].forEach((wx) => {
-    pushBox(blackParts, 0.42, 0.016, 0.018, wx + 0.16, ly(yBeltline + 0.045), aBaseZ - 0.022, aRad, 0, 0.1);
-    pushBox(blackParts, 0.028, 0.032, 0.028, wx - 0.04, ly(yBeltline + 0.02), aBaseZ - 0.018);
+  // Wiper Pivot Studs on Cowl (live animated wiper blades are built via Exterior_Wipers_Instanced!)
+  const wiperPivotXs = [-0.54, 0.02];
+  const wiperPivotY = ly(yBeltline + 0.028);
+  const wiperPivotZ = aBaseZ - 0.022;
+  wiperPivotXs.forEach((wx) => {
+    pushBox(blackParts, 0.028, 0.032, 0.028, wx, ly(yBeltline + 0.018), aBaseZ - 0.016);
   });
 
   // Side Door & Rear Cargo Tinted Windows (L & R, angled to match cabin tumblehome)
   const sideWinSpecs = [
-    { z0: aTopZ - 0.06, z1: 0.19 }, // Front door window
-    { z0: 0.25, z1: 1.12 }, // Rear door window
-    { z0: 1.18, z1: 2.14 }, // Rear cargo window
+    { z0: aTopZ - 0.06, z1: 0.19, isFrontDoor: true }, // Front door window (clears in Cockpit!)
+    { z0: 0.25, z1: 1.12, isFrontDoor: false }, // Rear door window
+    { z0: 1.18, z1: 2.14, isFrontDoor: false }, // Rear cargo window
   ];
   [-1, 1].forEach((side) => {
     const xMid = side * ((cabinWBot + cabinWTop) * 0.25 - 0.015);
@@ -1196,7 +1219,11 @@ export function createVehicle(scene, physics, textures, options = {}) {
       g.rotateY(side > 0 ? Math.PI / 2 : -Math.PI / 2);
       g.rotateZ(side * tumbleAngle);
       g.translate(xMid, ly(yBeltline + glassH * 0.5), (sw.z0 + sw.z1) * 0.5);
-      glassParts.push(normalizeForMerge(g));
+      if (sw.isFrontDoor) {
+        frontGlassParts.push(normalizeForMerge(g));
+      } else {
+        glassParts.push(normalizeForMerge(g));
+      }
       g.dispose();
     });
   });
@@ -1221,46 +1248,22 @@ export function createVehicle(scene, physics, textures, options = {}) {
   pushBox(blackParts, cabinWTop - 0.02, 0.032, 0.04, 0, ly(yRoof - 0.012), aTopZ - 0.008);
 
   // ---------------------------------------------------------------------------
-  // 6. Interior Cabin (Dashboard, Center Console, Bucket Seats, Bench + Live Steering Wheel)
+  // 6. Realistic 3D Interior Cockpit (Live Gauges, Multi-Turn Wheel, Levers, Switches, Inclinometer)
   // ---------------------------------------------------------------------------
-  // Dashboard & instrument binnacle
-  pushBox(interiorParts, 1.54, 0.24, 0.44, 0, ly(1.34), -0.58);
-  pushBox(interiorParts, 0.54, 0.11, 0.26, -0.4, ly(1.47), -0.54);
-  // Center console & 4x4 transfer-case shifter stalks
-  pushBox(interiorParts, 0.28, 0.34, 0.92, 0, ly(1.12), -0.02);
-  pushBox(interiorParts, 0.028, 0.22, 0.028, -0.05, ly(1.36), -0.26, 0.15, 0, 0);
-  pushBox(interiorParts, 0.024, 0.16, 0.024, 0.06, ly(1.33), -0.22, -0.1, 0, 0);
+  const cockpit = createCockpitInterior(chassisGroup, textures, sillY);
+  disposables.push(cockpit);
 
-  // Front Bucket Seats (L & R with side bolsters & headrests)
-  [-0.4, 0.4].forEach((sx) => {
-    pushBox(interiorParts, 0.48, 0.14, 0.5, sx, ly(1.16), -0.02);
-    pushBox(interiorParts, 0.46, 0.56, 0.13, sx, ly(1.48), 0.2, 0.18, 0, 0);
-    pushBox(interiorParts, 0.24, 0.17, 0.1, sx, ly(1.81), 0.26);
-  });
-  // Rear Bench Seat & Headrests
-  pushBox(interiorParts, 1.46, 0.14, 0.48, 0, ly(1.18), 0.86);
-  pushBox(interiorParts, 1.46, 0.52, 0.15, 0, ly(1.48), 1.08, 0.14, 0, 0);
-  [-0.44, 0.44].forEach((hx) => {
-    pushBox(interiorParts, 0.24, 0.15, 0.09, hx, ly(1.78), 1.12);
-  });
-
-  // Live 3-Spoke Steering Wheel (1 separate mesh rotating with InputState.steer!)
-  const swParts = [];
-  const swRim = new THREE.TorusGeometry(0.165, 0.02, 8, 20);
-  swParts.push(normalizeForMerge(swRim));
-  swRim.dispose();
-  pushBox(swParts, 0.31, 0.03, 0.022, 0, 0.01, 0);
-  pushBox(swParts, 0.036, 0.15, 0.022, 0, -0.075, 0);
-  const swHub = new THREE.CylinderGeometry(0.052, 0.058, 0.055, 12);
-  swHub.rotateX(Math.PI / 2);
-  swParts.push(normalizeForMerge(swHub));
-  swHub.dispose();
-  const steeringWheelGeo = mergeBucket(swParts);
-  const steeringWheelMesh = new THREE.Mesh(steeringWheelGeo, bedlinerMat);
-  steeringWheelMesh.position.set(-0.4, ly(1.46), -0.34);
-  steeringWheelMesh.rotation.x = 0.36;
-  chassisGroup.add(steeringWheelMesh);
-  disposables.push(steeringWheelGeo);
+  // Live Animated Exterior Windshield Wipers (2 arms in 1 InstancedMesh = 1 DC!)
+  const wiperArmParts = [];
+  // Tapered wiper arm extending +X from pivot (0..0.46m) + rubber squeegee blade
+  pushBox(wiperArmParts, 0.34, 0.012, 0.014, 0.17, 0, -0.006);
+  pushBox(wiperArmParts, 0.38, 0.016, 0.012, 0.27, 0.004, 0.002);
+  const wiperArmGeo = mergeBucket(wiperArmParts);
+  const wipersInstancedMesh = new THREE.InstancedMesh(wiperArmGeo, bedlinerMat, 2);
+  wipersInstancedMesh.name = 'Exterior_Wipers_Instanced';
+  wipersInstancedMesh.frustumCulled = false;
+  bodyGroup.add(wipersInstancedMesh);
+  disposables.push(wiperArmGeo);
 
   // ---------------------------------------------------------------------------
   // 7. Front Fascia: Slatted Grille, Multi-Layer Round LED Halo Headlights & Winch Bullbar
@@ -1657,25 +1660,25 @@ export function createVehicle(scene, physics, textures, options = {}) {
   const bodyCharcoalMesh = buildMergedMesh(charcoalParts, charcoalMat, 'Body_CharcoalUpper', true, true);
   const bodyBlackBedlinerMesh = buildMergedMesh(blackParts, bedlinerMat, 'Body_BlackBedliner', true, true);
   const bodyGlassMesh = buildMergedMesh(glassParts, glassMat, 'Body_TintedGlass', false, false, 2);
+  const bodyFrontGlassMesh = buildMergedMesh(frontGlassParts, frontGlassMat, 'Body_FrontGlass', false, false, 2);
   const bodyChromeMetalMesh = buildMergedMesh(chromeParts, chromeMetalMat, 'Body_ChromeHardware', false, true);
   const bodyAccentPropsMesh = buildMergedMesh(accentParts, accentPropsMat, 'Body_ExpeditionProps', true, true);
   const emissiveHeadlightMesh = buildMergedMesh(headlightEmissiveParts, ledHaloMat, 'Lights_LEDHalos', false, false);
   const emissiveBrakeTailMesh = buildMergedMesh(brakeEmissiveParts, brakeTailMat, 'Lights_BrakeTail', false, false);
   const emissiveReverseLightMesh = buildMergedMesh(reverseEmissiveParts, reverseLightMat, 'Lights_Reverse', false, false);
-  const interiorMesh = buildMergedMesh(interiorParts, interiorMat, 'Cabin_Interior', false, true);
 
   bodyGroup.add(
     bodyOliveMesh,
     bodyCharcoalMesh,
     bodyBlackBedlinerMesh,
     bodyGlassMesh,
+    bodyFrontGlassMesh,
     bodyChromeMetalMesh,
     bodyAccentPropsMesh,
     emissiveHeadlightMesh,
     emissiveBrakeTailMesh,
     emissiveReverseLightMesh
   );
-  chassisGroup.add(interiorMesh);
 
   // ---------------------------------------------------------------------------
   // 10. Tall Flexible CB Whip Antenna (1 DC, dynamic spring-damped vertex bend!)
@@ -1709,15 +1712,22 @@ export function createVehicle(scene, physics, textures, options = {}) {
 
   scene.add(tireInstancedMesh, wheelMetalInstancedMesh);
 
-  // Preserve wheelMeshes[0..3] as real world-space THREE.Groups synced to RaycastVehicle transforms
+  // Clean 2-node wheel hierarchy per corner (wheelMeshes[i] = non-spinning wheelPivot[i] -> wheelSpinNodes[i])
   const wheelMeshes = [];
+  const wheelPivots = [];
+  const wheelSpinNodes = [];
   const wheelLabels = ['FL', 'FR', 'RL', 'RR'];
   wheelPositions.forEach((wp, idx) => {
-    const group = new THREE.Group();
-    group.name = `Wheel_${wheelLabels[idx]}`;
-    group.userData = { side: wp.side, isFront: wp.isFront };
-    scene.add(group);
-    wheelMeshes.push(group);
+    const pivot = new THREE.Group();
+    pivot.name = `WheelPivot_${wheelLabels[idx]}`;
+    pivot.userData = { side: wp.side, isFront: wp.isFront };
+    const spinNode = new THREE.Group();
+    spinNode.name = `WheelSpin_${wheelLabels[idx]}`;
+    pivot.add(spinNode);
+    scene.add(pivot);
+    wheelPivots.push(pivot);
+    wheelSpinNodes.push(spinNode);
+    wheelMeshes.push(pivot);
   });
 
   // Reusable transform node for the Rear Swing-Out Spare Wheel (deep-dish face pointing +Z rearward)
@@ -2045,11 +2055,37 @@ export function createVehicle(scene, physics, textures, options = {}) {
     rollDeg: 0,
   };
 
+  let isCockpitView = false;
+  let wiperPhase = 0;
+  let wiperAngleRad = 0;
+
+  function updateWiperTransforms(angleRad) {
+    for (let i = 0; i < 2; i++) {
+      _vec3A.set(wiperPivotXs[i], wiperPivotY, wiperPivotZ);
+      // Tilt wiper pivot into exact 32° windshield plane (rotateX(aRad)) then sweep around plane normal (rotateZ)
+      _quatA.setFromAxisAngle(_vec3B.set(1, 0, 0), aRad);
+      _quatB.setFromAxisAngle(_vec3C.set(0, 0, 1), angleRad + 0.04);
+      _quatA.multiply(_quatB);
+      _mat4A.compose(_vec3A, _quatA, _scaleVec.set(1, 1, 1));
+      wipersInstancedMesh.setMatrixAt(i, _mat4A);
+    }
+    wipersInstancedMesh.instanceMatrix.needsUpdate = true;
+  }
+  updateWiperTransforms(0);
+
+  function setCockpitView(active) {
+    isCockpitView = Boolean(active);
+    cockpit.setCockpitView(isCockpitView);
+    frontGlassMat.opacity = isCockpitView ? 0.12 : 0.56;
+    frontGlassMat.roughness = isCockpitView ? 0.03 : 0.04;
+    frontGlassMat.needsUpdate = true;
+  }
+
   function setGraphicsTier(tier) {
     graphicsTier = String(tier || 'AUTO').toUpperCase();
     const isLow = graphicsTier === 'LOW';
     if (!glbOverrideMesh) {
-      interiorMesh.visible = !isLow;
+      cockpit.setGraphicsTier(graphicsTier);
     }
     caliperInstancedMesh.visible = !isLow;
     driveshaftInstancedMesh.visible = !isLow;
@@ -2091,12 +2127,18 @@ export function createVehicle(scene, physics, textures, options = {}) {
     travelCm: 0,
     torqueNm: 0,
     rpm: 0,
+    omegaRadS: 0,
     slipPct: 0,
     slipSpeedMs: 0,
     loadKn: 0,
+    hitY: 0,
+    visualGroundY: 0,
+    groundSyncDeltaMm: 0,
     hubY: VEHICLE_SPEC.hubY,
     suspensionLength: SUSPENSION_SPEC.suspensionRestLength,
   }));
+  let maxGroundSyncDeltaMm = 0;
+  let lastStaticHoldActive = false;
 
   function chassisLocalToWorld(localPt, target) {
     _quatA.set(
@@ -2513,15 +2555,21 @@ export function createVehicle(scene, physics, textures, options = {}) {
         (chassisBody.velocity.y - SUSPENSION_SPEC.ledgeFilterMaxUpVel) * 0.35;
     }
 
-    // Direct Torque-Driven Wheel & Driveshaft Spin Angle Integration (modulo 2*PI for float precision)
+    // Direct Torque-Driven Wheel & Driveshaft Spin Angle Integration (zero-speed deadband guard)
     const twoPi = Math.PI * 2;
+    const bodySpeedMs = chassisBody.velocity.length();
     const wheelOmega = drivetrainTelemetry?.wheelOmega;
+    lastStaticHoldActive = Boolean(drivetrainTelemetry?.staticHoldActive);
     for (let i = 0; i < 4; i++) {
-      const omega = wheelOmega ? wheelOmega[i] : 0;
+      let omega = wheelOmega ? wheelOmega[i] : 0;
+      if (lastStaticHoldActive || (Math.abs(omega) < 0.05 && bodySpeedMs < 0.1)) {
+        omega = 0;
+        if (wheelOmega) wheelOmega[i] = 0;
+      }
       wheelSpinAngle[i] = (wheelSpinAngle[i] + omega * fixedDt) % twoPi;
     }
-    const fShaftOmega = drivetrainTelemetry?.frontShaftOmega ?? 0;
-    const rShaftOmega = drivetrainTelemetry?.rearShaftOmega ?? 0;
+    const fShaftOmega = lastStaticHoldActive ? 0 : (drivetrainTelemetry?.frontShaftOmega ?? 0);
+    const rShaftOmega = lastStaticHoldActive ? 0 : (drivetrainTelemetry?.rearShaftOmega ?? 0);
     frontShaftAngle = (frontShaftAngle + fShaftOmega * fixedDt) % twoPi;
     rearShaftAngle = (rearShaftAngle + rShaftOmega * fixedDt) % twoPi;
 
@@ -2554,7 +2602,8 @@ export function createVehicle(scene, physics, textures, options = {}) {
     surfaceContext = null,
     waterState = null,
     terrain = null,
-    rainWetness = 0
+    rainWetness = 0,
+    cockpitContext = null
   ) {
     // 1. Sync Chassis Group
     chassisGroup.position.set(
@@ -2588,6 +2637,7 @@ export function createVehicle(scene, physics, textures, options = {}) {
           )
         );
     let inMudAny = false;
+    let worstSyncDeltaMm = 0;
 
     for (let i = 0; i < 4; i++) {
       const wi = raycastVehicle.wheelInfos[i];
@@ -2597,24 +2647,56 @@ export function createVehicle(scene, physics, textures, options = {}) {
 
       const wt = wi.worldTransform;
       const ws = surfaceContext?.wheelSurfaces?.[i];
-      const targetSink = inContact && ws ? ws.sinkOffset : 0;
-      if (ws?.type === 'MUD' && inContact) inMudAny = true;
+      const surfType = ws?.type || 'DIRT';
+      const isMud = surfType === 'MUD';
+      if (isMud && inContact) inMudAny = true;
 
-      smoothSinkOffsets[i] += (targetSink - smoothSinkOffsets[i]) * Math.min(1, dt * 8.0);
-      wheelMeshes[i].position.set(wt.position.x, wt.position.y - smoothSinkOffsets[i], wt.position.z);
-      hubYSum += wt.position.y;
+      // Strict sinkOffset: 0.0m on DIRT/ROCK/WATER; clamped 0.06m–0.09m ONLY inside deep MUD
+      const rawMudSink = isMud && inContact ? Math.min(0.09, Math.max(0.0, ws.sinkOffset || 0)) : 0;
+      smoothSinkOffsets[i] += (rawMudSink - smoothSinkOffsets[i]) * Math.min(1, dt * 8.0);
+
+      // Measure visual vs. physics Ground Sync Delta at the exact raycast hit point
+      const hitPt = wi.raycastResult?.hitPointWorld;
+      const hitY = inContact && hitPt ? hitPt.y : 0;
+      const visualAtHitY =
+        inContact && hitPt && terrain ? terrain.getTerrainHeight(hitPt.x, hitPt.z) : hitY;
+      const syncDeltaMm = inContact ? Math.abs(hitY - visualAtHitY) * 1000 : 0;
+      if (syncDeltaMm > worstSyncDeltaMm) worstSyncDeltaMm = syncDeltaMm;
+
+      // Derive hub world position directly from Cannon RaycastVehicle + hard non-mud ground floor clamp
+      let hubY = wt.position.y - smoothSinkOffsets[i];
+      if (!isMud) {
+        const visualGroundY = terrain
+          ? terrain.getTerrainHeight(wt.position.x, wt.position.z)
+          : inContact
+            ? hitY
+            : -1e6;
+        const minTerrainHubY = visualGroundY + tireR - 0.015;
+        if (hubY < minTerrainHubY) hubY = minTerrainHubY;
+        if (inContact) {
+          const minHitHubY = hitY + tireR - 0.015;
+          if (hubY < minHitHubY) hubY = minHitHubY;
+        }
+      }
+
+      wheelPivots[i].position.set(wt.position.x, hubY, wt.position.z);
+      wheelTelemetry[i].hitY = hitY;
+      wheelTelemetry[i].visualGroundY = visualAtHitY;
+      wheelTelemetry[i].groundSyncDeltaMm = syncDeltaMm;
+      hubYSum += hubY;
     }
+    maxGroundSyncDeltaMm = worstSyncDeltaMm;
 
     // Compute live Front & Rear Solid-Axle transforms & live Axle Tilt degrees relative to chassis
     _vec3A.set(0, 1, 0).applyQuaternion(chassisGroup.quaternion).normalize();
-    updateSolidAxleNode(frontAxleNode, wheelMeshes[0].position, wheelMeshes[1].position, _vec3A);
-    updateSolidAxleNode(rearAxleNode, wheelMeshes[2].position, wheelMeshes[3].position, _vec3A);
+    updateSolidAxleNode(frontAxleNode, wheelPivots[0].position, wheelPivots[1].position, _vec3A);
+    updateSolidAxleNode(rearAxleNode, wheelPivots[2].position, wheelPivots[3].position, _vec3A);
 
     // Measure front & rear axle roll relative to chassis (+deg = right hub higher than left hub)
-    _vec3B.subVectors(wheelMeshes[1].position, wheelMeshes[0].position);
+    _vec3B.subVectors(wheelPivots[1].position, wheelPivots[0].position);
     frontAxleTiltDeg =
       Math.atan2(_vec3B.dot(_vec3A), VEHICLE_SPEC.trackWidth) * (180 / Math.PI);
-    _vec3B.subVectors(wheelMeshes[3].position, wheelMeshes[2].position);
+    _vec3B.subVectors(wheelPivots[3].position, wheelPivots[2].position);
     rearAxleTiltDeg =
       Math.atan2(_vec3B.dot(_vec3A), VEHICLE_SPEC.trackWidth) * (180 / Math.PI);
 
@@ -2623,10 +2705,12 @@ export function createVehicle(scene, physics, textures, options = {}) {
     solidAxleInstancedMesh.setMatrixAt(1, _mat4B);
     solidAxleInstancedMesh.instanceMatrix.needsUpdate = true;
 
-    // 2B. Build Non-Spinning Steering Knuckles (with Solid-Axle Camber + Ackermann Yaw),
-    //     Separate Load/PSI Tyre Rubber Flex (Rigid Metal Rims!) & Direct wheelSpinAngle Rotation
+    // 2B. Clean 2-Node Wheel Orientation (Zero Double-Spin, Zero Downward Hub-Drop Hack!):
+    //     Node 1 (wheelPivots[i]): chassis/axle camber + front Ackermann steer ONLY (no spin! calipers attach here)
+    //     Node 2 (wheelSpinNodes[i]): local X spin ONLY from integrated wheelSpinAngle[i]
     const wheelLoads = drivetrainTelemetry?.wheelLoad;
     const wheelRpms = drivetrainTelemetry?.wheelRpm;
+    const wheelOmegas = drivetrainTelemetry?.wheelOmega;
     const wheelAbsSlips = drivetrainTelemetry?.wheelAbsSlip;
     const wheelSlipSpeeds = drivetrainTelemetry?.wheelSlipSpeedMs;
     const wheelTorques = drivetrainTelemetry?.wheelTorquesNm;
@@ -2638,26 +2722,19 @@ export function createVehicle(scene, physics, textures, options = {}) {
       const isFront = i < 2;
       const axleNode = isFront ? frontAxleNode : rearAxleNode;
 
-      // Dynamic rubber-only sidewall flex driven by real-time normal load (N) & tire PSI
+      // Dynamic rubber-only sidewall bulge under load/low PSI (no downward hub-drop pushing tyre underground!)
       const loadN = inContact ? (wheelLoads ? wheelLoads[i] : Math.max(0, wi.suspensionForce)) : 0;
       const loadNorm = Math.min(1.25, Math.max(0, loadN / 6000));
-      const targetSquat = inContact
-        ? Math.min(
-            DRIVETRAIN_SPEC.sidewallMaxVerticalSquat,
-            loadNorm * psiSoftness * DRIVETRAIN_SPEC.sidewallMaxVerticalSquat
-          )
-        : 0;
       const targetBulge = inContact
         ? Math.min(
             DRIVETRAIN_SPEC.sidewallMaxWidthBoost,
             loadNorm * psiSoftness * DRIVETRAIN_SPEC.sidewallMaxWidthBoost
           )
         : 0;
-
-      smoothWheelSquat[i] += (targetSquat - smoothWheelSquat[i]) * flexSmooth;
       smoothWheelBulge[i] += (targetBulge - smoothWheelBulge[i]) * flexSmooth;
+      smoothWheelSquat[i] = 0;
 
-      // Non-spinning knuckle orientation = Solid Axle basis (includes exact solid-axle camber!) + Front Ackermann steer yaw
+      // Node 1: Non-spinning wheelPivot[i] orientation = Solid Axle basis (chassis + axle roll) + Front Ackermann steer
       const kQuat = _knuckleQuat[i].copy(axleNode.quaternion);
       if (isFront) {
         const steerRad = i === 0 ? steerAngleFL : steerAngleFR;
@@ -2665,43 +2742,34 @@ export function createVehicle(scene, physics, textures, options = {}) {
         kQuat.multiply(_quatB);
       }
 
-      // Shift hub downward along knuckle -Y by vertical squat delta so bottom tread stays flush on rock/terrain!
-      const squatDrop = smoothWheelSquat[i] * tireR;
-      _vec3G.set(0, -squatDrop, 0).applyQuaternion(kQuat);
-      const kPos = _knucklePos[i].copy(wheelMeshes[i].position).add(_vec3G);
-      const kMat = _knuckleMat[i].compose(kPos, kQuat, _scaleVec.set(1, 1, 1));
+      const pivot = wheelPivots[i];
+      const kPos = _knucklePos[i].copy(pivot.position);
+      pivot.quaternion.copy(kQuat);
+      pivot.scale.set(1, 1, 1);
 
-      // Local X spin driven directly by integrated torque wheelSpinAngle[i]
-      // Right-hand rule around +X: forward rolling (-Z) is negative X angle (-wheelSpinAngle)
-      _spinMat.makeRotationX(-wheelSpinAngle[i]);
+      // Node 2: Child wheelSpinNodes[i] rotates STRICTLY around Local X by -wheelSpinAngle[i] (forward -Z roll)
+      const spinNode = wheelSpinNodes[i];
+      spinNode.rotation.set(-wheelSpinAngle[i], 0, 0);
+      pivot.updateMatrixWorld(true);
 
-      // Sync wheelMeshes[i] group transform (used by water wake rings & particle contact lookups)
-      const wm = wheelMeshes[i];
-      wm.position.copy(kPos);
-      _quatD.setFromRotationMatrix(_spinMat);
-      wm.quaternion.copy(kQuat).multiply(_quatD);
-      wm.scale.set(1, 1, 1);
-      wm.updateMatrixWorld();
-
+      const kMat = _knuckleMat[i].copy(pivot.matrixWorld);
       const isLeftSide = wheelPositions[i].side < 0;
 
-      // RIGID METAL RIM: knuckleMat * spinMat * (isLeft ? rotY(PI) : I) — NEVER squashes or bulges!
-      _mat4C.multiplyMatrices(kMat, _spinMat);
+      // RIGID METAL RIM: wheelSpinNodes[i].matrixWorld * (isLeft ? rotY(PI) : I)
+      _mat4C.copy(spinNode.matrixWorld);
       if (isLeftSide) _mat4C.multiply(_rotYPiMat);
       wheelMetalInstancedMesh.setMatrixAt(i, _mat4C);
 
-      // FLEXING RUBBER TYRE: knuckleMat * squatMat * spinMat * (isLeft ? rotY(PI) : I)
-      // Squatting BEFORE spin keeps the flattened contact patch continuously at the bottom while treads spin!
-      const sx = 1.0 + smoothWheelBulge[i];
-      const sy = 1.0 - smoothWheelSquat[i];
-      const sz = 1.0 + smoothWheelSquat[i] * 0.42;
-      _squatMat.makeScale(sx, sy, sz);
+      // RUBBER TYRE: pivot.matrixWorld * lateralBulge * spinX * (isLeft ? rotY(PI) : I)
+      // Keeps exact outer radius 0.48m kissing terrain cleanly while sidewall bulges laterally at low PSI!
+      _squatMat.makeScale(1.0 + smoothWheelBulge[i], 1.0, 1.0);
+      _spinMat.makeRotationX(-wheelSpinAngle[i]);
       _mat4D.multiplyMatrices(kMat, _squatMat);
       _mat4D.multiply(_spinMat);
       if (isLeftSide) _mat4D.multiply(_rotYPiMat);
       tireInstancedMesh.setMatrixAt(i, _mat4D);
 
-      // Update per-wheel telemetry (RPM, Slip %, Load kN, Travel cm, Contact state)
+      // Update per-wheel telemetry (HitY, HubY, Comp %, Omega rad/s, RPM, Slip %, Load kN, Travel cm)
       const wtRec = wheelTelemetry[i];
       wtRec.isInContact = inContact;
       wtRec.hubY = kPos.y;
@@ -2713,6 +2781,7 @@ export function createVehicle(scene, physics, textures, options = {}) {
       wtRec.travelCm = Math.round((restLen - wi.suspensionLength) * 100);
       wtRec.torqueNm = wheelTorques ? wheelTorques[i] : 0;
       wtRec.rpm = wheelRpms ? wheelRpms[i] : 0;
+      wtRec.omegaRadS = wheelOmegas ? wheelOmegas[i] : 0;
       wtRec.slipPct = Math.round((wheelAbsSlips ? wheelAbsSlips[i] : 0) * 100);
       wtRec.slipSpeedMs = wheelSlipSpeeds ? wheelSlipSpeeds[i] : 0;
       wtRec.loadKn = loadN * 0.001;
@@ -2858,9 +2927,65 @@ export function createVehicle(scene, physics, textures, options = {}) {
       driveshaftInstancedMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 6. Live 3-Spoke Steering Wheel Rotation & Dynamic Flexible CB Whip Antenna Bending
-    steeringWheelMesh.rotation.z = -currentSteerAngle * 2.5;
+    // 6. Realistic 3D Cockpit Interior (Multi-Turn Steering Wheel, 20Hz Live Gauges, Transfer Lever, Switches, Inclinometer)
+    //    + Animated Exterior Windshield Wipers & Dynamic Flexible CB Whip Antenna
+    const maxSteer = VEHICLE_SPEC.maxSteerAngleRad || 0.62;
+    const steerNorm = THREE.MathUtils.clamp(currentSteerAngle / maxSteer, -1, 1);
+    const weatherPreset = cockpitContext?.weatherPreset || 'CLEAR';
+    const rainIntensity = cockpitContext?.rainIntensity ?? (rainWetness > 0.35 ? rainWetness : 0);
+    const isRaining = weatherPreset === 'RAIN' || rainIntensity > 0.15;
+
+    if (isRaining) {
+      wiperPhase = (wiperPhase + dt * 3.1) % (Math.PI * 2);
+      const sweepNorm = 0.5 - 0.5 * Math.cos(wiperPhase); // Smooth 0 -> 1 -> 0 sweep
+      const targetWiperRad = sweepNorm * THREE.MathUtils.degToRad(78);
+      wiperAngleRad = THREE.MathUtils.damp(wiperAngleRad, targetWiperRad, 18, dt);
+    } else {
+      wiperPhase = 0;
+      wiperAngleRad = THREE.MathUtils.damp(wiperAngleRad, 0, 8, dt);
+    }
+    updateWiperTransforms(wiperAngleRad);
+
+    // Subtle rainy sheen on front windshield while keeping Cockpit crystal clear (0.12 dry)
+    if (isCockpitView) {
+      frontGlassMat.opacity = isRaining ? 0.15 : 0.12;
+      frontGlassMat.roughness = isRaining ? 0.08 : 0.03;
+    }
+
     if (!glbOverrideMesh) {
+      // Compute compass heading (0° = North/-Z, 90° = East/+X, 180° = South/+Z, 270° = West/-X)
+      _vec3A.set(0, 0, -1).applyQuaternion(chassisGroup.quaternion);
+      const liveHeadingDeg =
+        cockpitContext?.headingDeg ??
+        ((Math.atan2(_vec3A.x, -_vec3A.z) * 180) / Math.PI + 360) % 360;
+
+      cockpit.update({
+        dt,
+        steerNorm,
+        speedKmh: lastSpeedKmh,
+        signedForwardMs: lastSignedForwardMs,
+        throttle: inputState?.throttle ?? 0,
+        brake: inputState?.brake ?? 0,
+        engineRpm: drivetrainTelemetry?.engineRpm ?? 750,
+        transferCase: inputState?.transferCase || '4H',
+        tirePsi: drivetrainTelemetry?.tirePsi ?? DRIVETRAIN_SPEC.psiDefault,
+        fuel,
+        durability,
+        frontDiffLocked: Boolean(inputState?.frontDiffLocked),
+        rearDiffLocked: Boolean(inputState?.rearDiffLocked),
+        lightsEnabled,
+        winchAttached: Boolean(cockpitContext?.winchAttached),
+        hydrolocked: Boolean(waterState?.hydrolocked),
+        snorkelWarning: Boolean(waterState?.snorkelWarning),
+        pitchDeg,
+        rollDeg,
+        headingDeg: liveHeadingDeg,
+        checkpointLabel: cockpitContext?.checkpointLabel || 'CP 1',
+        checkpointDistM: cockpitContext?.checkpointDistM ?? 0,
+        timePreset: cockpitContext?.timePreset || 'AFTERNOON',
+        weatherPreset,
+        chaseDistance: cockpitContext?.chaseDistance ?? 8.5,
+      });
       updateWhipAntenna(dt);
     }
 
@@ -2977,6 +3102,8 @@ export function createVehicle(scene, physics, textures, options = {}) {
       serviceCheckpointName,
       pitchDeg,
       rollDeg,
+      groundSyncDeltaMm: maxGroundSyncDeltaMm,
+      staticHoldActive: lastStaticHoldActive,
       position: chassisGroup.position,
       quaternion: chassisGroup.quaternion,
       wheels: wheelTelemetry,
@@ -3006,8 +3133,7 @@ export function createVehicle(scene, physics, textures, options = {}) {
       });
 
       bodyGroup.visible = false;
-      interiorMesh.visible = false;
-      steeringWheelMesh.visible = false;
+      cockpit.cabinGroup.visible = false;
       gltf.scene.position.y = ly(0);
       glbOverrideMesh = gltf.scene;
       chassisGroup.add(glbOverrideMesh);
@@ -3037,6 +3163,8 @@ export function createVehicle(scene, physics, textures, options = {}) {
     bedlinerMat.normalMap = nextBedliner?.normalMap || null;
     bedlinerMat.roughnessMap = nextBedliner?.roughnessMap || null;
     bedlinerMat.needsUpdate = true;
+
+    cockpit.applyTextures(newTextures);
 
     if (newTextures.tire) {
       tireMat.map = newTextures.tire.map;
@@ -3081,6 +3209,8 @@ export function createVehicle(scene, physics, textures, options = {}) {
     raycastVehicle,
     wheelMeshes,
     survivalState,
+    cockpit,
+    frontGlassMat,
     getSnorkelIntakeWorld,
     getExhaustWorld,
     getFrontBumperWorld,
@@ -3088,6 +3218,7 @@ export function createVehicle(scene, physics, textures, options = {}) {
     getWheelWorldPos,
     setBodyColor,
     setGraphicsTier,
+    setCockpitView,
     applyTextures,
     setLights,
     setHeadlightShadowEnabled,

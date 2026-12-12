@@ -248,6 +248,11 @@ export function createInputManager({ canvasContainer, cameraRig, callbacks }) {
         break;
       case 'KeyC':
         if (drivingEnabled) {
+          callbacks?.onCycleCamera?.();
+        }
+        break;
+      case 'Backspace':
+        if (drivingEnabled) {
           callbacks?.onRecoverCheckpoint?.();
         }
         break;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
 import {
   CHECKPOINTS_SPEC,
   DRIVETRAIN_SPEC,
@@ -856,6 +857,62 @@ export function createTerrain(scene, physics, textures) {
   }
 
   /**
+   * Startup 5-point self-test verifying 1:1 CANNON.Heightfield raycast alignment
+   * against visual mesh height getTerrainHeight(x, z) along all 5 trail stages.
+   */
+  function verifyHeightfieldAlignment() {
+    const probePoints = [
+      { label: 'CP1 Trailhead', x: 0.0, z: 82.0 },
+      { label: 'Boggy Basin', x: -12.3, z: 41.7 },
+      { label: 'Munja River', x: -1.4, z: -10.2 },
+      { label: 'Granite Ridge', x: 23.8, z: -51.4 },
+      { label: 'Lookout Summit', x: 10.5, z: -97.2 },
+    ];
+    const rayFrom = new CANNON.Vec3();
+    const rayTo = new CANNON.Vec3();
+    const result = new CANNON.RaycastResult();
+    const samples = [];
+    let maxDeltaM = 0;
+
+    for (let i = 0; i < probePoints.length; i++) {
+      const pt = probePoints[i];
+      const visualY = getTerrainHeight(pt.x, pt.z);
+      rayFrom.set(pt.x, visualY + 25, pt.z);
+      rayTo.set(pt.x, visualY - 25, pt.z);
+      result.reset();
+      physics.world.raycastClosest(rayFrom, rayTo, {}, result);
+
+      const hitY = result.hasHit && result.body === heightfieldBody ? result.hitPointWorld.y : NaN;
+      const deltaM = Number.isFinite(hitY) ? Math.abs(hitY - visualY) : Infinity;
+      if (deltaM > maxDeltaM) maxDeltaM = deltaM;
+
+      if (deltaM > 0.02) {
+        console.warn(
+          `[Terrain] Heightfield mismatch at ${pt.label} (${pt.x}, ${pt.z}): physics=${hitY.toFixed(4)}m vs visual=${visualY.toFixed(4)}m (delta=${(deltaM * 1000).toFixed(1)}mm)`
+        );
+      }
+
+      samples.push({
+        label: pt.label,
+        x: pt.x,
+        z: pt.z,
+        visualY,
+        physicsY: hitY,
+        deltaMm: Number.isFinite(deltaM) ? Math.round(deltaM * 1000) : 999,
+      });
+    }
+
+    return {
+      ok: maxDeltaM <= 0.005,
+      maxDeltaM,
+      maxDeltaMm: Number.isFinite(maxDeltaM) ? Math.round(maxDeltaM * 1000) : 999,
+      samples,
+    };
+  }
+
+  const alignmentAudit = verifyHeightfieldAlignment();
+
+  /**
    * Fast bilinear biome weight sample at (x, z)
    */
   function sampleBiomeWeights(x, z) {
@@ -1093,7 +1150,10 @@ export function createTerrain(scene, physics, textures) {
     tireTrackInst,
     heightfieldBody,
     heightMatrix,
+    alignmentAudit,
+    verifyHeightfieldAlignment,
     getTerrainHeight,
+    getVisualTerrainHeight: getTerrainHeight,
     getTerrainNormal,
     getSurfaceAt,
     isInRiverZone,

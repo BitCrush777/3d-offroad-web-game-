@@ -54,10 +54,12 @@ export function createSoundEngine() {
   let muted = false;
   let hidden = false;
   let disposed = false;
+  let interiorMode = false;
 
   // Shared audio graph nodes
   let masterGain = null;
   let underwaterFilter = null;
+  let exteriorCabinFilter = null;
   let noiseBuffer = null;
 
   // Channel 1: 4x4 Engine
@@ -91,16 +93,26 @@ export function createSoundEngine() {
   let winchFilter = null;
   let winchGain = null;
 
-  // Channel 5: Ambient Procedural Rain Patter (Soft Body + Crisp Highs)
+  // Channel 5: Ambient Procedural Rain Patter (Exterior + Warm Cabin Roof Drumming)
   let rainBodySource = null;
   let rainBodyFilter = null;
   let rainPatterFilter = null;
   let rainGain = null;
+  let cabinRainFilter = null;
+  let cabinRainGain = null;
 
   function applyMasterMuteState() {
     if (!ctx || !masterGain) return;
     const target = muted || hidden ? 0.0 : AUDIO_SPEC.masterGain;
     masterGain.gain.setTargetAtTime(target, ctx.currentTime, 0.04);
+  }
+
+  function applyInteriorAcoustics() {
+    if (!ctx || !exteriorCabinFilter) return;
+    const targetCutoff = interiorMode
+      ? AUDIO_SPEC.cabinCutoffHz ?? 1400
+      : AUDIO_SPEC.normalCutoffHz;
+    exteriorCabinFilter.frequency.setTargetAtTime(targetCutoff, ctx.currentTime, 0.08);
   }
 
   /**
@@ -130,9 +142,18 @@ export function createSoundEngine() {
       underwaterFilter.frequency.value = AUDIO_SPEC.normalCutoffHz;
       underwaterFilter.Q.value = 0.7;
 
+      // Exterior Cabin Acoustic Low-Pass Filter (~1400 Hz in Cockpit, 18000 Hz open-air)
+      exteriorCabinFilter = ctx.createBiquadFilter();
+      exteriorCabinFilter.type = 'lowpass';
+      exteriorCabinFilter.frequency.value = interiorMode
+        ? AUDIO_SPEC.cabinCutoffHz ?? 1400
+        : AUDIO_SPEC.normalCutoffHz;
+      exteriorCabinFilter.Q.value = 0.65;
+
       masterGain = ctx.createGain();
       masterGain.gain.value = muted || hidden ? 0.0 : AUDIO_SPEC.masterGain;
 
+      exteriorCabinFilter.connect(underwaterFilter);
       underwaterFilter.connect(masterGain);
       masterGain.connect(ctx.destination);
 
@@ -189,7 +210,7 @@ export function createSoundEngine() {
 
       tireSource.connect(tireFilter);
       tireFilter.connect(tireGain);
-      tireGain.connect(underwaterFilter);
+      tireGain.connect(exteriorCabinFilter);
       tireSource.start();
 
       // -----------------------------------------------------------------------
@@ -209,7 +230,7 @@ export function createSoundEngine() {
 
       riverSource.connect(riverFilter);
       riverFilter.connect(riverGain);
-      riverGain.connect(underwaterFilter);
+      riverGain.connect(exteriorCabinFilter);
       riverSource.start();
 
       splashSource = ctx.createBufferSource();
@@ -226,7 +247,7 @@ export function createSoundEngine() {
 
       splashSource.connect(splashFilter);
       splashFilter.connect(splashGain);
-      splashGain.connect(underwaterFilter);
+      splashGain.connect(exteriorCabinFilter);
       splashSource.start();
 
       // Exhaust bubble burble (LFO-modulated low tone)
@@ -247,7 +268,7 @@ export function createSoundEngine() {
       bubbleLfo.connect(bubbleLfoGain);
       bubbleLfoGain.connect(bubbleOsc.frequency);
       bubbleOsc.connect(bubbleGain);
-      bubbleGain.connect(underwaterFilter);
+      bubbleGain.connect(exteriorCabinFilter);
       bubbleOsc.start();
       bubbleLfo.start();
 
@@ -277,12 +298,12 @@ export function createSoundEngine() {
       winchOscB.connect(winchSubGain);
       winchSubGain.connect(winchFilter);
       winchFilter.connect(winchGain);
-      winchGain.connect(underwaterFilter);
+      winchGain.connect(exteriorCabinFilter);
       winchOscA.start();
       winchOscB.start();
 
       // -----------------------------------------------------------------------
-      // 5. Continuous Procedural Rain Patter (Dual-Filtered Noise Bed)
+      // 5. Continuous Procedural Rain Patter (Exterior + Warm Cabin Roof Drumming)
       // -----------------------------------------------------------------------
       rainBodySource = ctx.createBufferSource();
       rainBodySource.buffer = noiseBuffer;
@@ -304,12 +325,26 @@ export function createSoundEngine() {
       rainGain = ctx.createGain();
       rainGain.gain.value = 0.0;
 
+      // Warm resonant metal-roof rain drumming heard inside Cockpit view
+      cabinRainFilter = ctx.createBiquadFilter();
+      cabinRainFilter.type = 'bandpass';
+      cabinRainFilter.frequency.value = 520;
+      cabinRainFilter.Q.value = 1.35;
+
+      cabinRainGain = ctx.createGain();
+      cabinRainGain.gain.value = 0.0;
+
       rainBodySource.connect(rainBodyFilter);
       rainBodyFilter.connect(rainGain);
       rainBodySource.connect(rainPatterFilter);
       rainPatterFilter.connect(rainPatterGain);
       rainPatterGain.connect(rainGain);
-      rainGain.connect(underwaterFilter);
+      rainGain.connect(exteriorCabinFilter);
+
+      rainBodySource.connect(cabinRainFilter);
+      cabinRainFilter.connect(cabinRainGain);
+      cabinRainGain.connect(underwaterFilter);
+
       rainBodySource.start();
     }
 
@@ -342,7 +377,7 @@ export function createSoundEngine() {
 
     src.connect(hp);
     hp.connect(g);
-    g.connect(underwaterFilter);
+    g.connect(exteriorCabinFilter || underwaterFilter);
     src.start(now);
     src.stop(now + 0.37);
   }
@@ -433,7 +468,7 @@ export function createSoundEngine() {
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
 
     osc.connect(g);
-    g.connect(underwaterFilter);
+    g.connect(exteriorCabinFilter || underwaterFilter);
     osc.start(now);
     osc.stop(now + 0.11);
   }
@@ -632,12 +667,28 @@ export function createSoundEngine() {
       winchGain.gain.setTargetAtTime(0.0, now, 0.06);
     }
 
-    // 6. Continuous Procedural Rain Patter
+    // 6. Continuous Procedural Rain Patter + Warm Cabin Roof Drumming
     if (rainGain) {
       const rainInt = clamp(weatherState?.rainIntensity || 0, 0, 1);
-      const targetRainGain = rainInt > 0.01 ? (AUDIO_SPEC.rainGain ?? 0.2) * rainInt : 0.0;
+      const extScale = interiorMode ? 0.52 : 1.0;
+      const targetRainGain = rainInt > 0.01 ? (AUDIO_SPEC.rainGain ?? 0.2) * rainInt * extScale : 0.0;
       rainGain.gain.setTargetAtTime(targetRainGain, now, 0.16);
+      if (cabinRainGain) {
+        const targetRoofDrum =
+          interiorMode && rainInt > 0.01 ? (AUDIO_SPEC.rainGain ?? 0.2) * rainInt * 0.72 : 0.0;
+        cabinRainGain.gain.setTargetAtTime(targetRoofDrum, now, 0.14);
+      }
     }
+  }
+
+  function setInteriorMode(isCockpit) {
+    interiorMode = Boolean(isCockpit);
+    applyInteriorAcoustics();
+    return interiorMode;
+  }
+
+  function isInteriorMode() {
+    return interiorMode;
   }
 
   function setMuted(nextMuted) {
@@ -684,6 +735,8 @@ export function createSoundEngine() {
     playBumpStopThud,
     playWinchClick,
     playThunderRoll,
+    setInteriorMode,
+    isInteriorMode,
     setMuted,
     toggleMute,
     isMuted,

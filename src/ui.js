@@ -33,6 +33,8 @@ export function createUI({
   onSelectTimePreset,
   onSelectWeatherPreset,
   onToggleAutoCycle,
+  onCycleCamera,
+  onSelectCameraMode,
 }) {
   const elPbrLoader = document.getElementById('pbr-loader');
   const elPbrLoaderLabel = document.getElementById('pbr-loader-label');
@@ -66,6 +68,8 @@ export function createUI({
   const elBtnFuelRecover = document.getElementById('btn-fuel-recover');
 
   // Top-Right Action Row & Mini Inclinometer
+  const elBtnCamera = document.getElementById('btn-camera');
+  const elCameraToast = document.getElementById('camera-toast');
   const elBtnSetupDrawer = document.getElementById('btn-setup-drawer');
   const elLblSetupBadge = document.getElementById('lbl-setup-badge');
   const elBtnMenu = document.getElementById('btn-menu');
@@ -117,7 +121,8 @@ export function createUI({
   const elBtnReset = document.getElementById('btn-reset');
   const elBtnRecoverCp = document.getElementById('btn-recover-cp');
 
-  // Menu Sky & Weather Controls
+  // Menu Camera, Sky & Weather Controls
+  const elCamButtons = Array.from(document.querySelectorAll('.cam-mode-btn'));
   const elBtnAutoCycle = document.getElementById('btn-weather-autocycle');
   const elTimeButtons = Array.from(document.querySelectorAll('.weather-time-btn'));
   const elWeatherButtons = Array.from(document.querySelectorAll('.weather-mode-btn'));
@@ -147,16 +152,18 @@ export function createUI({
   const elTelAttitude = document.getElementById('tel-attitude');
   const elTelAxleTilt = document.getElementById('tel-axle-tilt');
   const elTelStance = document.getElementById('tel-stance');
+  const elTelGroundSync = document.getElementById('tel-ground-sync');
+  const elTelStaticHold = document.getElementById('tel-static-hold');
   const elTelChassis = document.getElementById('tel-chassis');
   const elTelTexTier = document.getElementById('tel-tex-tier');
   const elTelTexGpu = document.getElementById('tel-tex-gpu');
 
   const wheelTelNodes = [0, 1, 2, 3].map((i) => ({
     contact: document.getElementById(`tel-w${i}-contact`),
-    rpm: document.getElementById(`tel-w${i}-rpm`),
-    slip: document.getElementById(`tel-w${i}-slip`),
-    load: document.getElementById(`tel-w${i}-load`),
-    travel: document.getElementById(`tel-w${i}-travel`),
+    hitY: document.getElementById(`tel-w${i}-hity`),
+    hubY: document.getElementById(`tel-w${i}-huby`),
+    comp: document.getElementById(`tel-w${i}-comp`),
+    omega: document.getElementById(`tel-w${i}-omega`),
   }));
 
   const elTouchControls = document.getElementById('touch-controls');
@@ -544,6 +551,11 @@ export function createUI({
     syncMenuUI();
   });
 
+  elBtnCamera?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onCycleCamera?.();
+  });
+
   elBtnSetupDrawer?.addEventListener('click', (e) => {
     e.stopPropagation();
     if (isDesktopDockedMode()) {
@@ -631,6 +643,15 @@ export function createUI({
   });
   document.addEventListener('fullscreenchange', syncFullscreenUI);
   document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
+
+  // Camera View handlers inside ☰ MENU
+  elCamButtons.forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const cam = btn.dataset.cam;
+      if (cam) onSelectCameraMode?.(cam);
+    });
+  });
 
   // Sky & Weather handlers inside ☰ MENU
   elTimeButtons.forEach((btn) => {
@@ -929,6 +950,20 @@ export function createUI({
       if (elTelStance) {
         elTelStance.textContent = `${vehicleTelemetry.chassisY.toFixed(2)}m / ${vehicleTelemetry.wheelY.toFixed(2)}m`;
       }
+      if (elTelGroundSync) {
+        const deltaMm = Math.round(vehicleTelemetry.groundSyncDeltaMm ?? 0);
+        elTelGroundSync.textContent = `${deltaMm}mm`;
+        elTelGroundSync.classList.toggle('is-ok', deltaMm <= 5);
+        elTelGroundSync.classList.toggle('is-warn', deltaMm > 5 && deltaMm <= 20);
+        elTelGroundSync.classList.toggle('is-danger', deltaMm > 20);
+      }
+      if (elTelStaticHold) {
+        const holdOn = Boolean(
+          drivetrainTelemetry?.staticHoldActive ?? vehicleTelemetry.staticHoldActive
+        );
+        elTelStaticHold.textContent = holdOn ? 'ON' : 'OFF';
+        elTelStaticHold.classList.toggle('is-ok', holdOn);
+      }
       if (elTelChassis) {
         const p = vehicleTelemetry.position;
         elTelChassis.textContent = `${p.x.toFixed(1)}, ${p.y.toFixed(2)}, ${p.z.toFixed(1)}`;
@@ -944,17 +979,44 @@ export function createUI({
             node.contact.classList.toggle('is-gnd', w.isInContact);
             node.contact.classList.toggle('is-air', !w.isInContact);
           }
-          if (node.rpm) node.rpm.textContent = String(Math.round(w.rpm ?? 0));
-          if (node.slip) node.slip.textContent = `${w.slipPct ?? 0}%`;
-          if (node.load) node.load.textContent = `${(w.loadKn ?? 0).toFixed(1)}k`;
-          if (node.travel) node.travel.textContent = `${w.travelCm ?? 0}cm`;
+          if (node.hitY) {
+            node.hitY.textContent = w.isInContact ? (w.hitY ?? 0).toFixed(2) : '--';
+          }
+          if (node.hubY) node.hubY.textContent = (w.hubY ?? 0).toFixed(2);
+          if (node.comp) node.comp.textContent = `${w.compressionPct ?? 0}%`;
+          if (node.omega) {
+            const om = Math.abs(w.omegaRadS ?? 0) < 0.005 ? 0 : (w.omegaRadS ?? 0);
+            node.omega.textContent = om.toFixed(2);
+          }
         }
       }
     }
   }
 
+  let cameraToastTimerId = 0;
+
+  function syncCameraModeUI(cameraMode = 'CHASE', showToast = false) {
+    const mode = String(cameraMode || 'CHASE').toUpperCase();
+    elCamButtons.forEach((btn) => {
+      const active = btn.dataset.cam === mode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', String(active));
+    });
+    elBtnCamera?.classList.toggle('is-active', mode !== 'CHASE');
+
+    if (showToast && elCameraToast) {
+      elCameraToast.textContent = `CAMERA: ${mode}`;
+      elCameraToast.classList.remove('is-hidden');
+      window.clearTimeout(cameraToastTimerId);
+      cameraToastTimerId = window.setTimeout(() => {
+        elCameraToast.classList.add('is-hidden');
+      }, 1500);
+    }
+  }
+
   function dispose() {
     window.clearTimeout(resizeTimerId);
+    window.clearTimeout(cameraToastTimerId);
     document.removeEventListener('click', onDocumentClick);
     document.removeEventListener('fullscreenchange', syncFullscreenUI);
     document.removeEventListener('webkitfullscreenchange', syncFullscreenUI);
@@ -970,6 +1032,7 @@ export function createUI({
     setMuteState,
     syncDrivetrainUI,
     syncWeatherUI,
+    syncCameraModeUI,
     toggleTelemetry,
     setLoadingProgress,
     hideLoader,

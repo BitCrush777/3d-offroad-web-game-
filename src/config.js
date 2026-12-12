@@ -345,8 +345,8 @@ export const VEHICLE_SPEC = {
   roofY: 2.06,
   aPillarAngleDeg: 32,
 
-  // Rigid Body Mass & Damping (1850 kg off-road rig with low CoM for realistic squat, dive & roll)
-  massKg: 1850,
+  // Rigid Body Mass & Damping (1800 kg balanced 50/50 off-road rig for realistic squat, dive & roll)
+  massKg: 1800,
   wheelInertiaKgM2: 2.2,
   diffFinalDriveRatio: 3.9,
   linearDamping: 0.08,
@@ -364,40 +364,39 @@ export const VEHICLE_SPEC = {
 };
 
 /**
- * Progressive Solid-Axle 4x4 Suspension Tuning (Zero-Clipping Bump-Stop Proof)
+ * Progressive Solid-Axle 4x4 Suspension Tuning (Zero-Collapse >=0.18m Upward Travel Proof)
  *
- * Equilibrium proof (mass = 1850 kg, primaryStiffness = 24.5):
- *   Per-wheel static load = (1850 * 9.81) / 4 = 4537.125 N
+ * Equilibrium proof (mass = 1800 kg, primaryStiffness = 28.0):
+ *   Per-wheel static load = (1800 * 9.81) / 4 = 4414.5 N
  *   Cannon-es spring force = suspensionStiffness * (restLength - length) * chassisMass
- *   => staticCompression = 9.81 / (4 * 24.5) = 0.100102 m (10.0 cm natural cross-axle droop!)
- *   => restLength = 0.54 m => staticSuspensionLength = 0.54 - 0.100102 = 0.439898 m
- *   => For exact chassisY = 0.78m and wheelHubY = 0.48m:
- *      connectionPointLocalY = (0.48 - 0.78) + 0.439898 = +0.139898 m
+ *   => staticSag = 9.81 / (4 * 28.0) = 0.087589 m (8.76 cm natural droop travel!)
+ *   => restLength = 0.62 m => staticSuspensionLength = 0.62 - 0.087589 = 0.532411 m
+ *   => For exact chassisY = 0.78m and wheelHubY = 0.48m (tire kissing y = 0.00m):
+ *      connectionPointLocalY = (0.48 - 0.78) + 0.532411 = +0.232411 m
  *
- * 100% Bump-Stop Clearance proof (maxSuspensionTravel = 0.185 m):
- *   => minSuspensionLength = 0.54 - 0.185 = 0.355 m
- *   => maxHubRiseAboveStatic = 0.439898 - 0.355 = +0.0849 m (8.49 cm)
- *   => Peak tyre top from arch center = 0.0849 + 0.48 = 0.5649 m < 0.580 m archClearanceRadius
- *      (1.51 cm rigid clearance + up to 2.16 cm extra from load squat -> ZERO fender clipping!)
+ * Spare Upward Travel & Bump-Stop proof (maxSuspensionTravel = 0.27 m):
+ *   => minSuspensionLength = 0.62 - 0.27 = 0.350 m
+ *   => spareUpwardTravel = 0.532411 - 0.350 = +0.1824 m (>= 0.18m before bump-stop!)
+ *   => At full bump-stop, hubLocalY = +0.232411 - 0.350 = -0.1176 m (safely below chassis frame!)
  */
 export const SUSPENSION_SPEC = {
-  suspensionRestLength: 0.54,
-  maxSuspensionTravel: 0.185,
-  minSuspensionLength: 0.355,
-  suspensionStiffness: 24.5,
-  primaryStiffness: 24.5,
-  bumpStopStartRatio: 0.65,
-  bumpStopMaxMultiplier: 2.4,
-  dampingCompression: 3.2,
-  dampingRelaxation: 5.2,
-  bumpStopDampingBoost: 3.6,
-  bumpStopAudioThreshold: 0.9,
+  suspensionRestLength: 0.62,
+  maxSuspensionTravel: 0.27,
+  minSuspensionLength: 0.35,
+  suspensionStiffness: 28.0,
+  primaryStiffness: 28.0,
+  bumpStopStartRatio: 0.58,
+  bumpStopMaxMultiplier: 3.0,
+  dampingCompression: 3.4,
+  dampingRelaxation: 5.4,
+  bumpStopDampingBoost: 4.2,
+  bumpStopAudioThreshold: 0.88,
   bumpStopAudioMinVel: 0.85,
   ledgeFilterMaxUpVel: 1.45,
   ledgeFilterLowSpeedKmh: 12.0,
   rollInfluence: 0.19,
-  maxSuspensionForce: 115000,
-  connectionPointLocalY: 0.139898,
+  maxSuspensionForce: 120000,
+  connectionPointLocalY: 0.232411,
   customSlidingRotationalSpeed: 22,
   useCustomSlidingRotationalSpeed: true,
 };
@@ -409,6 +408,8 @@ export const DRIVETRAIN_SPEC = {
   baseEngineForce: 5600,
   serviceBrakeForce: 165,
   serviceBrakeTorqueNm: 3800,
+  staticHoldBrakeForce: 56,
+  staticHoldSpeedThresholdMs: 0.25,
   handholdBrake: 20,
   lowRangeEngineBrakeMax: 84,
   lowRangeEngineBrakeTorqueNm: 1950,
@@ -500,14 +501,14 @@ export const SURFACE_SPEC = {
     gripFactorHighPsi: 0.65, // 28–32 PSI bogs down
     gripFactorLowPsi: 0.95, // 10–14 PSI digs through
     rollingDrag: 0.36,
-    sinkOffset: 0.12, // Subtle visual tire mud sinkage (m)
+    sinkOffset: 0.085, // Clamped 0.06m–0.09m visual mud sinkage ONLY in MUD zones
   },
   WATER: {
     type: 'WATER',
     label: 'Munja River',
     gripFactor: 0.88, // Wet cobble rock grip
     rollingDrag: 0.06, // Hydrodynamic drag handled physically in src/water.js
-    sinkOffset: 0.03,
+    sinkOffset: 0.0, // Strict 0.0m sink on rocky riverbed
   },
 };
 
@@ -855,11 +856,56 @@ export const AUDIO_SPEC = {
   sfxGain: 0.38,
   underwaterCutoffHz: 450,
   normalCutoffHz: 18000,
+  cabinCutoffHz: 1400,
 };
 
 export const GAMEPAD_SPEC = {
   stickDeadzone: 0.12,
   triggerDeadzone: 0.06,
+};
+
+/**
+ * 3D Interior Cockpit & Multi-Camera Specification
+ * Flip DRIVER_SIDE between -1 (Left-Hand Drive, matches reference photo 1:1)
+ * and +1 (Right-Hand Drive) to mirror steering wheel, binnacle, pedals, headrest, and eye X.
+ */
+export const DRIVER_SIDE = -1;
+
+export const CAMERA_MODES = ['CHASE', 'COCKPIT', 'BONNET'];
+
+export const COCKPIT_SPEC = {
+  driverSide: DRIVER_SIDE,
+  // Exact driver eye position in chassis-local coordinates (sillY = 0.78m -> world Y = 1.58m)
+  // Positioned 0.52m behind steering wheel center (z = -0.32) for natural panoramic interior framing
+  eyeLocal: {
+    x: 0.39 * DRIVER_SIDE,
+    y: 0.8,
+    z: 0.2,
+  },
+  // Bonnet / Trail-Spotter camera mounted low above windshield base looking down hood & bullbar
+  bonnetLocal: {
+    x: 0.0,
+    y: 0.78,
+    z: -0.84,
+  },
+  cockpitNear: 0.04,
+  exteriorNear: 0.25,
+  cockpitFovDesktop: 72,
+  cockpitFovMobile: 76,
+  cockpitFovMin: 56,
+  cockpitFovMax: 82,
+  cockpitRestPitchDeg: -4.0,
+  bonnetFov: 60,
+  chaseFov: 52,
+  headMaxOffsetM: 0.03,
+  freelookMaxYawDeg: 105,
+  freelookMinPitchDeg: -28,
+  freelookMaxPitchDeg: 25,
+  freelookRecenterDelaySec: 2.5,
+  steeringWheelMaxDeg: 420,
+  clusterUpdateHz: 15,
+  infotainmentUpdateHz: 15,
+  clusterCloseChaseDistM: 4.5,
 };
 
 /**
@@ -869,7 +915,9 @@ export const COLORS = {
   oliveDrab: 0x535e43,
   matteCharcoal: 0x262928,
   matteBlack: 0x181a1a,
-  interiorDark: 0x181a1c,
+  interiorDark: 0x1b1d1f,
+  interiorHeadliner: 0x3b3f43,
+  interiorTrim: 0x262a2e,
   gunmetalRim: 0x2d3133,
   silverBolt: 0xcbd0d4,
   caliperRed: 0xc42828,

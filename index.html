@@ -115,7 +115,7 @@
           </div>
 
           <p class="title-hint">
-            WASD Drive · Tap Anchor Winch · E Reel · G 2H/4H/4L · F/V Locks · [ ] PSI · T/Y Sky · L Lights · H Debug
+            WASD Drive · C Camera · Tap Anchor Winch · E Reel · G 2H/4H/4L · F/V Locks · [ ] PSI · T/Y Sky · L Lights
           </p>
         </div>
       </section>
@@ -174,10 +174,24 @@
         </div>
 
         <!-- =========================================================
-             TOP-RIGHT: [4x4] + [☰ MENU] + Stacked Mini Inclinometer
+             TOP-RIGHT: [CAM] + [4x4] + [☰ MENU] + Stacked Mini Inclinometer
              ========================================================= -->
         <div class="hud-top-right">
           <div class="hud-top-right-actions">
+            <button
+              id="btn-camera"
+              type="button"
+              class="hud-action-btn hud-cam-btn"
+              title="Switch Camera View (C)"
+              aria-label="Switch Camera View"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M23 7l-7 5 7 5V7z" />
+                <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+              </svg>
+              <span>CAM</span>
+            </button>
+
             <button
               id="btn-setup-drawer"
               type="button"
@@ -198,7 +212,7 @@
               aria-controls="menu-drawer"
               title="Open Game Menu"
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
                 <line x1="3" y1="6" x2="21" y2="6" />
                 <line x1="3" y1="12" x2="21" y2="12" />
                 <line x1="3" y1="18" x2="21" y2="18" />
@@ -276,8 +290,12 @@
         </div>
 
         <!-- =========================================================
-             CONTEXTUAL BANNERS (Service, Hydrolock, Out of Fuel)
+             CONTEXTUAL BANNERS (Camera Toast, Service, Hydrolock, Out of Fuel)
              ========================================================= -->
+        <div id="camera-toast" class="camera-toast is-hidden" role="status" aria-live="polite">
+          CAMERA: CHASE
+        </div>
+
         <div id="service-banner" class="service-banner is-hidden" role="status" aria-live="polite">
           <span>CHECKPOINT SERVICE: REFUELING &amp; REPAIRING</span>
         </div>
@@ -347,6 +365,14 @@
             <span id="tel-stance" class="telemetry-val">0.78m / 0.48m</span>
           </div>
           <div class="telemetry-row">
+            <span class="telemetry-label">Ground Sync Delta</span>
+            <span id="tel-ground-sync" class="telemetry-val">0mm</span>
+          </div>
+          <div class="telemetry-row">
+            <span class="telemetry-label">Static Hold Brake</span>
+            <span id="tel-static-hold" class="telemetry-val">ON</span>
+          </div>
+          <div class="telemetry-row">
             <span class="telemetry-label">Chassis XYZ</span>
             <span id="tel-chassis" class="telemetry-val">0.0, 0.78, 82.0</span>
           </div>
@@ -364,42 +390,42 @@
           <div class="telemetry-wheels-head">
             <span>Whl</span>
             <span>St</span>
-            <span>RPM</span>
-            <span>Slip</span>
-            <span>Load</span>
-            <span>Trvl</span>
+            <span>HitY</span>
+            <span>HubY</span>
+            <span>Comp</span>
+            <span>Ω rad/s</span>
           </div>
           <div class="telemetry-wheel-row">
             <span class="tel-w-id">FL</span>
             <span id="tel-w0-contact" class="tel-w-contact is-gnd">GND</span>
-            <span id="tel-w0-rpm" class="telemetry-val">0</span>
-            <span id="tel-w0-slip" class="telemetry-val">0%</span>
-            <span id="tel-w0-load" class="telemetry-val">4.5k</span>
-            <span id="tel-w0-travel" class="telemetry-val">10cm</span>
+            <span id="tel-w0-hity" class="telemetry-val">0.00</span>
+            <span id="tel-w0-huby" class="telemetry-val">0.48</span>
+            <span id="tel-w0-comp" class="telemetry-val">32%</span>
+            <span id="tel-w0-omega" class="telemetry-val">0.00</span>
           </div>
           <div class="telemetry-wheel-row">
             <span class="tel-w-id">FR</span>
             <span id="tel-w1-contact" class="tel-w-contact is-gnd">GND</span>
-            <span id="tel-w1-rpm" class="telemetry-val">0</span>
-            <span id="tel-w1-slip" class="telemetry-val">0%</span>
-            <span id="tel-w1-load" class="telemetry-val">4.5k</span>
-            <span id="tel-w1-travel" class="telemetry-val">10cm</span>
+            <span id="tel-w1-hity" class="telemetry-val">0.00</span>
+            <span id="tel-w1-huby" class="telemetry-val">0.48</span>
+            <span id="tel-w1-comp" class="telemetry-val">32%</span>
+            <span id="tel-w1-omega" class="telemetry-val">0.00</span>
           </div>
           <div class="telemetry-wheel-row">
             <span class="tel-w-id">RL</span>
             <span id="tel-w2-contact" class="tel-w-contact is-gnd">GND</span>
-            <span id="tel-w2-rpm" class="telemetry-val">0</span>
-            <span id="tel-w2-slip" class="telemetry-val">0%</span>
-            <span id="tel-w2-load" class="telemetry-val">4.5k</span>
-            <span id="tel-w2-travel" class="telemetry-val">10cm</span>
+            <span id="tel-w2-hity" class="telemetry-val">0.00</span>
+            <span id="tel-w2-huby" class="telemetry-val">0.48</span>
+            <span id="tel-w2-comp" class="telemetry-val">32%</span>
+            <span id="tel-w2-omega" class="telemetry-val">0.00</span>
           </div>
           <div class="telemetry-wheel-row">
             <span class="tel-w-id">RR</span>
             <span id="tel-w3-contact" class="tel-w-contact is-gnd">GND</span>
-            <span id="tel-w3-rpm" class="telemetry-val">0</span>
-            <span id="tel-w3-slip" class="telemetry-val">0%</span>
-            <span id="tel-w3-load" class="telemetry-val">4.5k</span>
-            <span id="tel-w3-travel" class="telemetry-val">10cm</span>
+            <span id="tel-w3-hity" class="telemetry-val">0.00</span>
+            <span id="tel-w3-huby" class="telemetry-val">0.48</span>
+            <span id="tel-w3-comp" class="telemetry-val">32%</span>
+            <span id="tel-w3-omega" class="telemetry-val">0.00</span>
           </div>
         </aside>
 
@@ -524,6 +550,19 @@
                   </svg>
                   <span>Recover to CP</span>
                 </button>
+              </div>
+            </div>
+
+            <!-- Section 1B: Camera View -->
+            <div class="menu-section">
+              <div class="menu-section-head">
+                <span class="menu-section-title">Camera View</span>
+                <span class="menu-section-meta">Key C</span>
+              </div>
+              <div class="menu-pill-grid is-3col" role="radiogroup" aria-label="Camera View">
+                <button type="button" class="menu-pill-btn cam-mode-btn is-active" data-cam="CHASE">Chase</button>
+                <button type="button" class="menu-pill-btn cam-mode-btn" data-cam="COCKPIT">Cockpit</button>
+                <button type="button" class="menu-pill-btn cam-mode-btn" data-cam="BONNET">Bonnet</button>
               </div>
             </div>
 

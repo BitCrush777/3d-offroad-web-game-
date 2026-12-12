@@ -29,6 +29,15 @@ const _pWheelPos = new THREE.Vector3();
 const _pBumperPos = new THREE.Vector3();
 const _pExhaustPos = new THREE.Vector3();
 const _pVel = new THREE.Vector3();
+const cockpitContext = {
+  weatherPreset: 'CLEAR',
+  rainIntensity: 0,
+  timePreset: 'AFTERNOON',
+  winchAttached: false,
+  chaseDistance: 8.5,
+  checkpointLabel: 'CP 1',
+  checkpointDistM: 0,
+};
 
 /**
  * Low Range: Offroad 4x4 Web — Main Entry Point
@@ -59,6 +68,8 @@ async function initApp() {
     selectTimePreset: null,
     selectWeatherPreset: null,
     toggleAutoCycle: null,
+    cycleCamera: null,
+    selectCameraMode: null,
   };
 
   const ui = createUI({
@@ -79,6 +90,8 @@ async function initApp() {
     onSelectTimePreset: (id) => actionHooks.selectTimePreset?.(id),
     onSelectWeatherPreset: (id) => actionHooks.selectWeatherPreset?.(id),
     onToggleAutoCycle: () => actionHooks.toggleAutoCycle?.(),
+    onCycleCamera: () => actionHooks.cycleCamera?.(),
+    onSelectCameraMode: (camMode) => actionHooks.selectCameraMode?.(camMode),
   });
 
   try {
@@ -217,6 +230,24 @@ async function initApp() {
     ui.setMuteState(isMuted);
   }
 
+  function applyCameraMode(nextCamMode, showToast = true) {
+    const resolved = cameraRig.setCameraMode(nextCamMode);
+    const isCockpit = resolved === 'COCKPIT';
+    vehicle.setCockpitView(isCockpit);
+    sound.setInteriorMode(isCockpit);
+    ui.syncCameraModeUI(resolved, showToast);
+    return resolved;
+  }
+
+  function cycleCameraMode() {
+    const next = cameraRig.cycleCameraMode();
+    const isCockpit = next === 'COCKPIT';
+    vehicle.setCockpitView(isCockpit);
+    sound.setInteriorMode(isCockpit);
+    ui.syncCameraModeUI(next, true);
+    return next;
+  }
+
   const input = createInputManager({
     canvasContainer: container,
     cameraRig,
@@ -238,6 +269,7 @@ async function initApp() {
       onToggleTelemetry: () => ui.toggleTelemetry(),
       onCycleTime: () => weather.cycleTimePreset(),
       onCycleWeather: () => weather.cycleWeatherPreset(),
+      onCycleCamera: () => cycleCameraMode(),
       onEscape: () => ui.closeOverlays(),
       onDrivetrainChange: (dtState) => ui.syncDrivetrainUI(dtState),
       onPsiLowered: () => sound.playPsiHiss(),
@@ -254,6 +286,7 @@ async function initApp() {
   let lightsAutoActivated = false;
 
   ui.syncDrivetrainUI(input.state);
+  ui.syncCameraModeUI(cameraRig.getCameraMode(), false);
 
   let isPlaying = false;
   let dryGroundHydrolockClearTimer = 0;
@@ -283,6 +316,8 @@ async function initApp() {
   actionHooks.selectTimePreset = (id) => weather.setTimePreset(id);
   actionHooks.selectWeatherPreset = (id) => weather.setWeatherPreset(id);
   actionHooks.toggleAutoCycle = () => weather.toggleAutoCycle();
+  actionHooks.cycleCamera = () => cycleCameraMode();
+  actionHooks.selectCameraMode = (camMode) => applyCameraMode(camMode, true);
   actionHooks.toggleMute = toggleMute;
   actionHooks.setTransferCase = (mode) => input.setTransferCase(mode);
   actionHooks.toggleFrontDiff = () => input.toggleFrontDiff();
@@ -564,7 +599,15 @@ async function initApp() {
         vehicle.update(fixedDt, inputState, dtTelemetry);
       });
 
-      // Sync 3D chassis, wheels, live axles, mud/rain wetness finish & contact shadow
+      // Pre-allocated cockpit visual context (Zero GC in render loop)
+      const zoomState = cameraRig.getZoomState();
+      cockpitContext.weatherPreset = weather.state.weatherPreset;
+      cockpitContext.rainIntensity = weather.state.rainIntensity;
+      cockpitContext.timePreset = weather.state.timePreset;
+      cockpitContext.winchAttached = winch.state.attached;
+      cockpitContext.chaseDistance = zoomState.currentDistance;
+
+      // Sync 3D chassis, wheels, live axles, 3D cockpit gauges/wipers, mud/rain wetness & contact shadow
       vehicle.syncVisuals(
         inputState,
         drivetrain.telemetry,
@@ -572,7 +615,8 @@ async function initApp() {
         surfaceContext,
         water.state,
         terrain,
-        weather.state.wetness
+        weather.state.wetness,
+        cockpitContext
       );
 
       const telemetry = vehicle.getTelemetry();
@@ -616,6 +660,12 @@ async function initApp() {
       // Animate volumetric 3D grass wind sway & advance 5-checkpoint trail progression
       world.update(rawDt);
       const checkpointState = world.updateCheckpoints(telemetry.position);
+      cockpitContext.checkpointLabel = checkpointState.completed
+        ? 'SUMMIT'
+        : `CP ${checkpointState.nextNumber}`;
+      cockpitContext.checkpointDistM = checkpointState.completed
+        ? 0
+        : checkpointState.nextDistanceM;
 
       // Keep tight shadow frustum centered on the 4x4 rig across valley & ridge elevation
       world.updateSunFollow(telemetry.position);
