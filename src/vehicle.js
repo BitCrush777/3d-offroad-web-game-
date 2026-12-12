@@ -1330,14 +1330,33 @@ export function createVehicle(scene, physics, textures, options = {}) {
     // Small Amber Side-Repeater Indicator on Front Fenders (matches Hero 3/4 & Side Elevation!)
     pushBox(accentParts, 0.026, 0.042, 0.075, s * (halfW + 0.01), ly(1.17), -1.04, 0, 0, 0, 0xd97706);
 
-    // Toggleable Physical Headlight SpotLights (L key)
-    const spot = new THREE.SpotLight(0xfff4dc, 0, 38, Math.PI * 0.24, 0.52, 1.35);
+    // Toggleable Physical Headlight SpotLights (L key / Auto Night & Rain)
+    const spot = new THREE.SpotLight(0xfff4dc, 0, 52, Math.PI * 0.27, 0.55, 1.3);
     spot.position.set(hx, hy, hz - 0.14);
-    spot.target.position.set(hx * 0.78, ly(0.32), -14.5);
+    spot.target.position.set(hx * 0.72, ly(0.24), -18.5);
     chassisGroup.add(spot);
     chassisGroup.add(spot.target);
     spotLights.push(spot);
   });
+
+  // Roof Expedition LED Lightbar (0 extra draw calls — merged into blackParts + headlightEmissiveParts)
+  pushBox(blackParts, 1.18, 0.065, 0.085, 0, ly(yRoof + 0.155), -0.46);
+  pushBox(blackParts, 0.036, 0.08, 0.06, -0.6, ly(yRoof + 0.115), -0.45);
+  pushBox(blackParts, 0.036, 0.08, 0.06, 0.6, ly(yRoof + 0.115), -0.45);
+  pushBox(headlightEmissiveParts, 1.12, 0.038, 0.022, 0, ly(yRoof + 0.155), -0.506);
+
+  // Primary High-Mount Roof LED Trail Flood Beam (casts shadows on HIGH/ULTRA desktop when ON)
+  const roofFloodSpot = new THREE.SpotLight(0xf6f8ff, 0, 64, Math.PI * 0.34, 0.62, 1.25);
+  roofFloodSpot.position.set(0, ly(yRoof + 0.16), -0.58);
+  roofFloodSpot.target.position.set(0, ly(0.05), -24.0);
+  roofFloodSpot.castShadow = false;
+  roofFloodSpot.shadow.mapSize.set(512, 512);
+  roofFloodSpot.shadow.camera.near = 1.2;
+  roofFloodSpot.shadow.camera.far = 56;
+  roofFloodSpot.shadow.bias = -0.0005;
+  chassisGroup.add(roofFloodSpot);
+  chassisGroup.add(roofFloodSpot.target);
+  spotLights.push(roofFloodSpot);
 
   // Heavy-Duty Faceted Steel Winch Bullbar + Upper Triple-Hoop Brush Guard (matches Hero 3/4 & Front Elevation!)
   const bullbarZ = -2.42;
@@ -2114,13 +2133,23 @@ export function createVehicle(scene, physics, textures, options = {}) {
     return wm ? target.copy(wm.position) : target.set(0, 0, 0);
   }
 
+  let headlightShadowsAllowed = false;
+
   function setLights(enabled) {
     lightsEnabled = Boolean(enabled);
-    ledHaloMat.emissiveIntensity = lightsEnabled ? 3.8 : 1.15;
-    const intensity = lightsEnabled ? 24 : 0;
+    // Keep daytime DRL below 1.05 HDR bloom threshold; push ON headlights cleanly into HDR bloom
+    ledHaloMat.emissiveIntensity = lightsEnabled ? 3.8 : 0.62;
+    const beamIntensity = lightsEnabled ? 34 : 0;
+    const floodIntensity = lightsEnabled ? 28 : 0;
     for (let i = 0; i < spotLights.length; i++) {
-      spotLights[i].intensity = intensity;
+      spotLights[i].intensity = i === 2 ? floodIntensity : beamIntensity;
     }
+    roofFloodSpot.castShadow = lightsEnabled && headlightShadowsAllowed;
+  }
+
+  function setHeadlightShadowEnabled(enabled) {
+    headlightShadowsAllowed = Boolean(enabled);
+    roofFloodSpot.castShadow = lightsEnabled && headlightShadowsAllowed;
   }
 
   function resetUpright(terrain = null) {
@@ -2524,7 +2553,8 @@ export function createVehicle(scene, physics, textures, options = {}) {
     dt = 0.016,
     surfaceContext = null,
     waterState = null,
-    terrain = null
+    terrain = null,
+    rainWetness = 0
   ) {
     // 1. Sync Chassis Group
     chassisGroup.position.set(
@@ -2701,13 +2731,14 @@ export function createVehicle(scene, physics, textures, options = {}) {
     wheelMetalInstancedMesh.instanceMatrix.needsUpdate = true;
     lastAvgWheelY = hubYSum * 0.25;
 
-    // 2C. Dynamic Mud Coating & River Rinse Gloss Finish
+    // 2C. Dynamic Mud Coating, River Rinse & Rain Wetness Gloss Finish
     const speedMs = Math.hypot(chassisBody.velocity.x, chassisBody.velocity.z);
     const inWater = Boolean(waterState?.inWater);
+    const envWetTarget = Math.min(1, Math.max(0, Number(rainWetness) || 0));
 
     if (inWater) {
       mudFactor = Math.max(0, mudFactor - dt * (0.42 + speedMs * 0.18));
-      const targetWet = Math.min(1, 0.45 + (waterState.waterDepth || 0) * 0.65);
+      const targetWet = Math.max(envWetTarget, Math.min(1, 0.45 + (waterState.waterDepth || 0) * 0.65));
       wetnessFactor = Math.min(targetWet, wetnessFactor + dt * 1.15);
     } else {
       if (inMudAny && (speedMs > 0.15 || inputState.throttle > 0.1)) {
@@ -2715,10 +2746,14 @@ export function createVehicle(scene, physics, textures, options = {}) {
           1,
           mudFactor + dt * (0.14 + speedMs * 0.08 + inputState.throttle * 0.06)
         );
-      } else if (speedMs > 1.5) {
-        mudFactor = Math.max(0, mudFactor - dt * 0.015);
+      } else if (speedMs > 1.5 || envWetTarget > 0.5) {
+        mudFactor = Math.max(0, mudFactor - dt * (envWetTarget > 0.5 ? 0.045 : 0.015));
       }
-      wetnessFactor = Math.max(0, wetnessFactor - dt * 0.055);
+      if (envWetTarget > wetnessFactor) {
+        wetnessFactor = Math.min(envWetTarget, wetnessFactor + dt * 0.55);
+      } else {
+        wetnessFactor = Math.max(envWetTarget, wetnessFactor - dt * 0.075);
+      }
     }
 
     _colA.copy(_tireCleanColor).lerp(_mudBrown, mudFactor * 0.72);
@@ -3055,6 +3090,7 @@ export function createVehicle(scene, physics, textures, options = {}) {
     setGraphicsTier,
     applyTextures,
     setLights,
+    setHeadlightShadowEnabled,
     resetUpright,
     recoverToCheckpoint,
     resetRunState,

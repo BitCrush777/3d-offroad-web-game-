@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { Sky } from 'three/addons/objects/Sky.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CHECKPOINTS_SPEC, DEVICE, PERF_CAPS, WATER_SPEC, WORLD_SPEC } from './config.js';
 
@@ -356,61 +355,24 @@ export function createWorld(scene, renderer, textures, physics, terrain) {
   const sunDirection = new THREE.Vector3();
 
   // ---------------------------------------------------------------------------
-  // 1. Golden-Hour Physical Sky & PMREM IBL Reflections
+  // 1. Calibrated Filmic Tone Mapping & Horizon-Matched Atmospheric Fog
+  //    (Dynamic Sky Dome, Clouds, Stars, Moon & PMREM IBL are driven by src/weather.js)
   // ---------------------------------------------------------------------------
-  const sky = new Sky();
-  sky.scale.setScalar(1400);
-  scene.add(sky);
-
-  const skyUniforms = sky.material.uniforms;
-  skyUniforms.turbidity.value = 7.2;
-  skyUniforms.rayleigh.value = 2.55;
-  skyUniforms.mieCoefficient.value = 0.0058;
-  skyUniforms.mieDirectionalG.value = 0.84;
-
   const phi = THREE.MathUtils.degToRad(90 - WORLD_SPEC.sunElevationDeg);
   const theta = THREE.MathUtils.degToRad(WORLD_SPEC.sunAzimuthDeg);
   sunDirection.setFromSphericalCoords(1, phi, theta).normalize();
-  skyUniforms.sunPosition.value.copy(sunDirection);
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = WORLD_SPEC.toneMappingExposure;
 
-  const pmremGenerator = new THREE.PMREMGenerator(renderer);
-  const skyScene = new THREE.Scene();
-  const envSky = new Sky();
-  envSky.scale.setScalar(100);
-  envSky.material.uniforms.turbidity.value = 7.2;
-  envSky.material.uniforms.rayleigh.value = 2.55;
-  envSky.material.uniforms.mieCoefficient.value = 0.0058;
-  envSky.material.uniforms.mieDirectionalG.value = 0.84;
-  envSky.material.uniforms.sunPosition.value.copy(sunDirection);
-  skyScene.add(envSky);
-
-  const bounceGeo = new THREE.PlaneGeometry(200, 200);
-  bounceGeo.rotateX(-Math.PI / 2);
-  const bounceMat = new THREE.MeshBasicMaterial({ color: 0x5c523c });
-  const bounceFloor = new THREE.Mesh(bounceGeo, bounceMat);
-  bounceFloor.position.y = -2;
-  skyScene.add(bounceFloor);
-
-  const envRT = pmremGenerator.fromScene(skyScene, 0.03);
-  scene.environment = envRT.texture;
-  scene.environmentIntensity = WORLD_SPEC.environmentIntensity;
-
-  bounceGeo.dispose();
-  bounceMat.dispose();
-  envSky.geometry.dispose();
-  envSky.material.dispose();
-  pmremGenerator.dispose();
-
   scene.fog = new THREE.FogExp2(WORLD_SPEC.fogColor, WORLD_SPEC.fogDensity);
+  scene.background = new THREE.Color(WORLD_SPEC.fogColor);
 
   // ---------------------------------------------------------------------------
-  // 2. High-Contrast Sculpting Golden-Hour Sun Rig (Low 19-deg Sun vs Deep Shadows)
+  // 2. Dynamic Sun / Moon Shadow Rig + Hemisphere & Subtle Rim Fill
   // ---------------------------------------------------------------------------
-  const sunLight = new THREE.DirectionalLight(0xffdfb0, 3.5);
+  const sunLight = new THREE.DirectionalLight(0xfff4e0, 3.1);
   sunLight.castShadow = !DEVICE.isSoftwareGl;
   let currentShadowSize = DEVICE.shadowMapSize;
   sunLight.shadow.mapSize.set(currentShadowSize, currentShadowSize);
@@ -427,16 +389,15 @@ export function createWorld(scene, renderer, textures, physics, terrain) {
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  // Lowered HemisphereLight fill so shadows stay rich, dimensional, and grounded
-  const hemiLight = new THREE.HemisphereLight(0x8cb3d9, 0x4e3e2d, 0.38);
+  const hemiLight = new THREE.HemisphereLight(0x6ea4d8, 0x4a4032, 0.44);
   scene.add(hemiLight);
 
-  // Subtle cool sky rim bounce (non-shadow-washing)
-  const fillLight = new THREE.DirectionalLight(0x9ab8d8, 0.14);
+  const fillLight = new THREE.DirectionalLight(0x9ec4e8, 0.14);
   fillLight.position.set(-sunDirection.x * 32, 16, -sunDirection.z * 32);
   scene.add(fillLight);
 
   const sunOffset = sunDirection.clone().multiplyScalar(52);
+  const _lightningTint = new THREE.Color(0xcce0ff);
 
   function updateSunFollow(targetPos) {
     const ty = targetPos.y ?? 0;
@@ -449,6 +410,36 @@ export function createWorld(scene, renderer, textures, physics, terrain) {
     sunLight.target.updateMatrixWorld();
   }
   updateSunFollow({ x: 0, y: 0, z: 82 });
+
+  function applyAtmosphere(weatherState) {
+    if (!weatherState) return;
+    sunDirection.copy(weatherState.activeLightDir).normalize();
+    sunOffset.copy(sunDirection).multiplyScalar(52);
+
+    const flash = weatherState.lightningFlash || 0;
+    sunLight.color.copy(weatherState.lightColor);
+    if (flash > 0.01) {
+      sunLight.color.lerp(_lightningTint, Math.min(1, flash * 0.85));
+    }
+    sunLight.intensity = weatherState.lightIntensity + flash * 3.4;
+
+    hemiLight.color.copy(weatherState.hemiSkyColor);
+    hemiLight.groundColor.copy(weatherState.hemiGroundColor);
+    hemiLight.intensity = weatherState.hemiIntensity + flash * 0.9;
+
+    fillLight.color.copy(weatherState.rimColor);
+    fillLight.intensity = weatherState.rimIntensity;
+    fillLight.position.set(-sunDirection.x * 32, 16, -sunDirection.z * 32);
+
+    if (scene.fog) {
+      scene.fog.color.copy(weatherState.fogColor);
+      scene.fog.density = weatherState.fogDensity;
+    }
+    if (scene.background?.isColor) {
+      scene.background.copy(weatherState.fogColor);
+    }
+    outerSkirtMat.color.copy(weatherState.groundColor);
+  }
 
   // ---------------------------------------------------------------------------
   // 3. Distant Horizon Mountain Ring & Outer Valley Skirt (2 draw calls total)
@@ -1208,9 +1199,6 @@ export function createWorld(scene, renderer, textures, physics, terrain) {
   setGraphicsTier(textures.meta);
 
   function dispose() {
-    envRT.dispose();
-    sky.geometry.dispose();
-    sky.material.dispose();
     scene.remove(
       trunkInst,
       lowerCanopyInst,
@@ -1233,6 +1221,7 @@ export function createWorld(scene, renderer, textures, physics, terrain) {
     winchAnchors,
     checkpoints,
     checkpointState,
+    applyAtmosphere,
     update,
     updateSunFollow,
     updateCheckpoints,

@@ -35,21 +35,28 @@ function detectTouchDevice() {
 
 function detectMobileProfile() {
   if (typeof window === 'undefined') return false;
-  const coarse = detectTouchDevice();
-  const smallViewport = Math.min(window.innerWidth, window.innerHeight) <= 820;
-  const mobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-  return (coarse && smallViewport) || mobileUA;
+  const touchSmall =
+    navigator.maxTouchPoints > 0 &&
+    Math.min(window.innerWidth, window.innerHeight) <= 560;
+  const mobileUA = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  return touchSmall || mobileUA;
 }
 
 export const DEVICE = (() => {
   const isTouch = detectTouchDevice();
   const isMobile = detectMobileProfile();
+  const hasFinePointer =
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(pointer: fine)').matches);
+  const isPureTouchPhone = isMobile && !hasFinePointer;
   const isSoftwareGl = detectSoftwareWebGL();
-  const dprCap = isSoftwareGl ? 1.0 : isMobile ? 1.5 : 2.0;
+  // Mobile AUTO caps DPR at 1.35 (LOW caps at 1.0) to cut fragment shader heat
+  const dprCap = isSoftwareGl ? 1.0 : isMobile ? 1.35 : 2.0;
 
   return {
     isTouch,
     isMobile,
+    isPureTouchPhone,
     isSoftwareGl,
     profileLabel: isMobile ? 'Mobile' : 'Desktop',
     dprCap,
@@ -100,6 +107,11 @@ export const TEXTURE_TIERS = {
     pomSteps: 0,
     pomSelfShadow: false,
     gtaoEnabled: false,
+    bloomEnabled: false,
+    headlightShadows: false,
+    cloudOctaves: 2,
+    starCount: 700,
+    rainCount: 250,
     stoneCount: 240,
     shadowMapSize: 1024,
     grassMultiplier: 0.45,
@@ -123,6 +135,11 @@ export const TEXTURE_TIERS = {
     pomSteps: 8,
     pomSelfShadow: false,
     gtaoEnabled: false,
+    bloomEnabled: false,
+    headlightShadows: false,
+    cloudOctaves: 3,
+    starCount: 900,
+    rainCount: 450,
     stoneCount: 600,
     shadowMapSize: 1024,
     grassMultiplier: 0.72,
@@ -146,6 +163,11 @@ export const TEXTURE_TIERS = {
     pomSteps: 12,
     pomSelfShadow: true,
     gtaoEnabled: true,
+    bloomEnabled: true,
+    headlightShadows: true,
+    cloudOctaves: 5,
+    starCount: 2000,
+    rainCount: 1200,
     stoneCount: 1200,
     shadowMapSize: 2048,
     grassMultiplier: 1.0,
@@ -169,6 +191,11 @@ export const TEXTURE_TIERS = {
     pomSteps: 16,
     pomSelfShadow: true,
     gtaoEnabled: true,
+    bloomEnabled: true,
+    headlightShadows: true,
+    cloudOctaves: 5,
+    starCount: 2000,
+    rainCount: 1200,
     stoneCount: 1800,
     shadowMapSize: 2048,
     grassMultiplier: 1.0,
@@ -176,6 +203,54 @@ export const TEXTURE_TIERS = {
 };
 
 export const DEFAULT_TEXTURE_TIER = DEVICE.isMobile || DEVICE.isSoftwareGl ? 'AUTO' : 'HIGH';
+
+const TIER_STORAGE_KEY = DEVICE.isMobile
+  ? 'lr4x4_gfx_tier_mobile_v1'
+  : 'lr4x4_gfx_tier_desktop_v1';
+
+/**
+ * Always defaults mobile devices to AUTO on first load (ignoring any stale desktop HIGH/ULTRA defaults),
+ * only honoring a tier explicitly selected on that device profile.
+ */
+export function getInitialTextureTier() {
+  try {
+    const saved = window.localStorage?.getItem(TIER_STORAGE_KEY);
+    if (saved && TEXTURE_TIERS[saved]) {
+      return saved;
+    }
+  } catch {
+    // Storage unavailable (private mode / sandbox)
+  }
+  return DEFAULT_TEXTURE_TIER;
+}
+
+export function saveTextureTier(tier) {
+  if (!TEXTURE_TIERS[tier]) return;
+  try {
+    window.localStorage?.setItem(TIER_STORAGE_KEY, tier);
+  } catch {
+    // Ignore storage quota / sandbox restrictions
+  }
+}
+
+/**
+ * Computes heat-safe WebGL pixel ratio:
+ *  - Mobile LOW: <= 1.0
+ *  - Mobile AUTO: <= 1.35
+ *  - Software GL: <= 1.0
+ *  - Desktop: <= 2.0 * tier multiplier
+ */
+export function resolveEffectiveDpr(meta) {
+  const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  if (DEVICE.isSoftwareGl) return 1.0;
+  const tierId = meta?.tier || DEFAULT_TEXTURE_TIER;
+  if (DEVICE.isMobile) {
+    const cap = tierId === 'LOW' ? 1.0 : tierId === 'AUTO' ? 1.35 : 1.5;
+    return Math.min(nativeDpr, cap);
+  }
+  const mult = meta?.dprMultiplier || 1.0;
+  return Math.min(nativeDpr, DEVICE.dprCap * mult);
+}
 
 function clampPowerOfTwo(size, maxSize) {
   const capped = Math.min(size, maxSize);
@@ -226,6 +301,11 @@ export function resolveTextureTierConfig(requestedTier, renderer) {
     pomSteps: DEVICE.isSoftwareGl ? 0 : spec.pomSteps,
     pomSelfShadow: !DEVICE.isSoftwareGl && spec.pomSelfShadow,
     gtaoEnabled: !DEVICE.isSoftwareGl && !DEVICE.isMobile && spec.gtaoEnabled,
+    bloomEnabled: !DEVICE.isSoftwareGl && !DEVICE.isMobile && spec.bloomEnabled,
+    headlightShadows: !DEVICE.isSoftwareGl && !DEVICE.isMobile && spec.headlightShadows,
+    cloudOctaves: DEVICE.isSoftwareGl ? 2 : DEVICE.isMobile ? Math.min(3, spec.cloudOctaves) : spec.cloudOctaves,
+    starCount: DEVICE.isMobile ? Math.min(900, spec.starCount) : spec.starCount,
+    rainCount: DEVICE.isMobile ? Math.min(450, spec.rainCount) : spec.rainCount,
     stoneCount: Math.min(spec.stoneCount, PERF_CAPS.stoneCount),
     shadowMapSize: DEVICE.isMobile ? Math.min(1024, spec.shadowMapSize) : spec.shadowMapSize,
     grassMultiplier: spec.grassMultiplier,
@@ -511,18 +591,207 @@ export const PHYSICS_SPEC = {
 };
 
 /**
- * Golden-Hour Lighting & Atmospheric Constants
+ * Lighting, Atmospheric & Dynamic Sky Constants
  */
 export const WORLD_SPEC = {
   arenaSize: 240,
   extendedFloorSize: 760,
-  sunElevationDeg: 19,
-  sunAzimuthDeg: 135,
-  toneMappingExposure: 1.08,
-  environmentIntensity: 0.74,
-  fogColor: 0xd8b288,
-  fogDensity: 0.0042,
+  sunElevationDeg: 52,
+  sunAzimuthDeg: 165,
+  toneMappingExposure: 0.88,
+  environmentIntensity: 0.72,
+  fogColor: 0x8fbde0,
+  fogDensity: 0.0028,
 };
+
+export const SKY_TIME_ORDER = ['MORNING', 'AFTERNOON', 'EVENING', 'NIGHT'];
+
+export const SKY_TIME_PRESETS = {
+  MORNING: {
+    id: 'MORNING',
+    label: 'Morning',
+    sunElevationDeg: 13,
+    sunAzimuthDeg: 75,
+    moonElevationDeg: 24,
+    moonAzimuthDeg: 255,
+    zenithColor: 0x2f5e98,
+    midColor: 0x769ec4,
+    horizonColor: 0xe6b685,
+    groundColor: 0x453b31,
+    sunDiscColor: 0xffe0a8,
+    lightColor: 0xffcf96,
+    lightIntensity: 2.6,
+    hemiSkyColor: 0x8ab4dc,
+    hemiGroundColor: 0x2c2a24,
+    hemiIntensity: 0.54,
+    rimColor: 0x8eb8e0,
+    rimIntensity: 0.16,
+    cloudTopColor: 0xffe4be,
+    cloudBottomColor: 0x7a7e92,
+    exposure: 0.98,
+    envIntensity: 0.72,
+    fogDensity: 0.0046,
+    starAlpha: 0.12,
+    moonAlpha: 0.28,
+    isNight: false,
+    autoHeadlights: false,
+  },
+  AFTERNOON: {
+    id: 'AFTERNOON',
+    label: 'Afternoon',
+    sunElevationDeg: 52,
+    sunAzimuthDeg: 165,
+    moonElevationDeg: -38,
+    moonAzimuthDeg: 345,
+    zenithColor: 0x1b4e9b,
+    midColor: 0x4681c4,
+    horizonColor: 0x8fbde0,
+    groundColor: 0x5c5444,
+    sunDiscColor: 0xfff6e5,
+    lightColor: 0xfff4e0,
+    lightIntensity: 3.1,
+    hemiSkyColor: 0x6ea4d8,
+    hemiGroundColor: 0x4a4032,
+    hemiIntensity: 0.44,
+    rimColor: 0x9ec4e8,
+    rimIntensity: 0.14,
+    cloudTopColor: 0xe8eff8,
+    cloudBottomColor: 0x6d829d,
+    exposure: 0.88,
+    envIntensity: 0.7,
+    fogDensity: 0.0026,
+    starAlpha: 0.0,
+    moonAlpha: 0.0,
+    isNight: false,
+    autoHeadlights: false,
+  },
+  EVENING: {
+    id: 'EVENING',
+    label: 'Evening',
+    sunElevationDeg: 7,
+    sunAzimuthDeg: 265,
+    moonElevationDeg: 28,
+    moonAzimuthDeg: 92,
+    zenithColor: 0x182542,
+    midColor: 0x7c485a,
+    horizonColor: 0xe86f38,
+    groundColor: 0x382820,
+    sunDiscColor: 0xffa458,
+    lightColor: 0xff8e47,
+    lightIntensity: 2.8,
+    hemiSkyColor: 0x6a5b7a,
+    hemiGroundColor: 0x35251a,
+    hemiIntensity: 0.42,
+    rimColor: 0x7685ad,
+    rimIntensity: 0.14,
+    cloudTopColor: 0xffad6b,
+    cloudBottomColor: 0x4c3749,
+    exposure: 0.98,
+    envIntensity: 0.66,
+    fogDensity: 0.0038,
+    starAlpha: 0.42,
+    moonAlpha: 0.48,
+    isNight: false,
+    autoHeadlights: false,
+  },
+  NIGHT: {
+    id: 'NIGHT',
+    label: 'Night',
+    sunElevationDeg: -24,
+    sunAzimuthDeg: 325,
+    moonElevationDeg: 36,
+    moonAzimuthDeg: 210,
+    zenithColor: 0x02050c,
+    midColor: 0x050b16,
+    horizonColor: 0x0a1424,
+    groundColor: 0x05070c,
+    sunDiscColor: 0x9fc0f0,
+    lightColor: 0x8fb2e8,
+    lightIntensity: 0.55,
+    hemiSkyColor: 0x1e3358,
+    hemiGroundColor: 0x0c1018,
+    hemiIntensity: 0.34,
+    rimColor: 0x5274a8,
+    rimIntensity: 0.12,
+    cloudTopColor: 0x304568,
+    cloudBottomColor: 0x0b1220,
+    exposure: 1.05,
+    envIntensity: 0.42,
+    fogDensity: 0.0044,
+    starAlpha: 1.0,
+    moonAlpha: 1.0,
+    isNight: true,
+    autoHeadlights: true,
+  },
+};
+
+export const WEATHER_ORDER = ['CLEAR', 'CLOUDY', 'FOGGY', 'RAIN'];
+
+export const WEATHER_PRESETS = {
+  CLEAR: {
+    id: 'CLEAR',
+    label: 'Clear',
+    cloudCoverage: 0.22,
+    cloudDarkness: 0.0,
+    sunScale: 1.0,
+    hemiScale: 1.0,
+    fogMult: 1.0,
+    skyDesaturate: 0.0,
+    wetnessTarget: 0.0,
+    rainIntensity: 0.0,
+    windSpeed: 0.012,
+    lightningEnabled: false,
+    autoHeadlights: false,
+  },
+  CLOUDY: {
+    id: 'CLOUDY',
+    label: 'Cloudy',
+    cloudCoverage: 0.58,
+    cloudDarkness: 0.24,
+    sunScale: 0.72,
+    hemiScale: 1.24,
+    fogMult: 1.28,
+    skyDesaturate: 0.24,
+    wetnessTarget: 0.0,
+    rainIntensity: 0.0,
+    windSpeed: 0.02,
+    lightningEnabled: false,
+    autoHeadlights: false,
+  },
+  FOGGY: {
+    id: 'FOGGY',
+    label: 'Foggy',
+    cloudCoverage: 0.76,
+    cloudDarkness: 0.32,
+    sunScale: 0.52,
+    hemiScale: 1.18,
+    fogMult: 3.5,
+    skyDesaturate: 0.52,
+    wetnessTarget: 0.24,
+    rainIntensity: 0.0,
+    windSpeed: 0.015,
+    lightningEnabled: false,
+    autoHeadlights: false,
+  },
+  RAIN: {
+    id: 'RAIN',
+    label: 'Rain',
+    cloudCoverage: 0.9,
+    cloudDarkness: 0.58,
+    sunScale: 0.38,
+    hemiScale: 0.92,
+    fogMult: 2.15,
+    skyDesaturate: 0.62,
+    wetnessTarget: 1.0,
+    rainIntensity: 1.0,
+    windSpeed: 0.034,
+    lightningEnabled: true,
+    autoHeadlights: true,
+  },
+};
+
+export const DEFAULT_SKY_TIME = 'AFTERNOON';
+export const DEFAULT_WEATHER = 'CLEAR';
 
 /**
  * Phase 4 Winch Recovery, Survival, Engine RPM, Inclinometer, Audio & Gamepad Specs
@@ -581,6 +850,8 @@ export const AUDIO_SPEC = {
   surfaceGain: 0.25,
   waterGain: 0.26,
   winchGain: 0.16,
+  rainGain: 0.2,
+  thunderGain: 0.44,
   sfxGain: 0.38,
   underwaterCutoffHz: 450,
   normalCutoffHz: 18000,

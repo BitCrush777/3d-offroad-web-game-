@@ -190,6 +190,9 @@ export function createInputManager({ canvasContainer, cameraRig, callbacks }) {
     'KeyV',
     'KeyX',
     'KeyM',
+    'KeyT',
+    'KeyY',
+    'Escape',
     'Digit1',
     'Digit2',
     'Digit3',
@@ -263,6 +266,15 @@ export function createInputManager({ canvasContainer, cameraRig, callbacks }) {
         if (drivingEnabled) {
           callbacks?.onToggleTelemetry?.();
         }
+        break;
+      case 'KeyT':
+        callbacks?.onCycleTime?.();
+        break;
+      case 'KeyY':
+        callbacks?.onCycleWeather?.();
+        break;
+      case 'Escape':
+        callbacks?.onEscape?.();
         break;
       case 'KeyG':
         if (drivingEnabled) cycleTransferCase();
@@ -563,11 +575,20 @@ export function createInputManager({ canvasContainer, cameraRig, callbacks }) {
   window.addEventListener('pointerdown', onGlobalPointerDown, { passive: true });
   window.addEventListener('blur', clearAllHeldInputs);
 
+  function preventContextMenu(e) {
+    e.preventDefault();
+  }
+
   canvasContainer.addEventListener('pointerdown', onCanvasPointerDown);
   canvasContainer.addEventListener('pointermove', onCanvasPointerMove);
   canvasContainer.addEventListener('pointerup', onCanvasPointerUp);
   canvasContainer.addEventListener('pointercancel', onCanvasPointerUp);
   canvasContainer.addEventListener('wheel', onCanvasWheel, { passive: false });
+  canvasContainer.addEventListener('contextmenu', preventContextMenu);
+  elSteerLeft?.addEventListener('contextmenu', preventContextMenu);
+  elSteerRight?.addEventListener('contextmenu', preventContextMenu);
+  elPedalGas?.addEventListener('contextmenu', preventContextMenu);
+  elPedalBrake?.addEventListener('contextmenu', preventContextMenu);
 
   function setDrivingEnabled(enabled) {
     drivingEnabled = Boolean(enabled);
@@ -643,6 +664,11 @@ export function createInputManager({ canvasContainer, cameraRig, callbacks }) {
     canvasContainer.removeEventListener('pointerup', onCanvasPointerUp);
     canvasContainer.removeEventListener('pointercancel', onCanvasPointerUp);
     canvasContainer.removeEventListener('wheel', onCanvasWheel);
+    canvasContainer.removeEventListener('contextmenu', preventContextMenu);
+    elSteerLeft?.removeEventListener('contextmenu', preventContextMenu);
+    elSteerRight?.removeEventListener('contextmenu', preventContextMenu);
+    elPedalGas?.removeEventListener('contextmenu', preventContextMenu);
+    elPedalBrake?.removeEventListener('contextmenu', preventContextMenu);
   }
 
   return {

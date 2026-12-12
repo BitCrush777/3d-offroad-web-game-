@@ -433,6 +433,7 @@ export function createTerrain(scene, physics, textures) {
     uPomSelfShadow: { value: textures.meta?.pomSelfShadow ? 1.0 : 0.0 },
     uSunDir: { value: new THREE.Vector3(0.66, 0.33, -0.67).normalize() },
     uWaterLevel: { value: WATER_SPEC.waterLevel },
+    uRainWetness: { value: 0.0 },
   };
 
   const terrainMat = new THREE.MeshStandardMaterial({
@@ -488,6 +489,7 @@ export function createTerrain(scene, physics, textures) {
         uniform float uPomSelfShadow;
         uniform vec3 uSunDir;
         uniform float uWaterLevel;
+        uniform float uRainWetness;
         varying vec4 vBiome;
         varying vec2 vTerrainUv;
         varying vec3 vWorldPos;
@@ -641,9 +643,10 @@ export function createTerrain(scene, physics, textures) {
           vec4 lrMicro = lrMicroFade > 0.01 ? texture2D(uMicroDetailMap, lrPomUv * 16.0) : vec4(0.5, 0.5, 0.5, 1.0);
           biomeCol.rgb *= mix(1.0, lrMicro.a, lrMicroFade * 0.52);
 
-          // Dampen & darken shoreline soil near river water level
+          // Dampen & darken shoreline soil near river water level + rain-soaked terrain
           float shorelineWet = 1.0 - smoothstep(uWaterLevel - 0.1, uWaterLevel + 0.36, vWorldPos.y);
-          biomeCol.rgb *= mix(1.0, 0.72, shorelineWet * 0.76);
+          float rainDark = uRainWetness * 0.32;
+          biomeCol.rgb *= mix(1.0, 0.72, clamp(shorelineWet * 0.76 + rainDark, 0.0, 0.86));
           diffuseColor *= biomeCol;
         #endif`
       )
@@ -667,9 +670,12 @@ export function createTerrain(scene, physics, textures) {
             biomeRough += (microGrain - 0.5) * 0.28 * lrMicroFade;
           }
 
-          // Glossy wet-bank sheen near river waterline
+          // Glossy wet-bank sheen near river waterline + rain puddle sheen in low height depressions
           float shoreGloss = 1.0 - smoothstep(uWaterLevel - 0.05, uWaterLevel + 0.3, vWorldPos.y);
-          biomeRough = mix(biomeRough, 0.14, shoreGloss * 0.82);
+          float rainH = lrSampleBiomeHeight(lrPomUv, lrW);
+          float rainPuddle = (1.0 - smoothstep(0.24, 0.56, rainH)) * uRainWetness * (1.0 - lrSlopeRock * 0.65);
+          float wetGloss = clamp(max(shoreGloss * 0.82, max(rainPuddle * 0.92, uRainWetness * 0.42)), 0.0, 0.95);
+          biomeRough = mix(biomeRough, 0.10, wetGloss);
           roughnessFactor *= clamp(biomeRough, 0.06, 0.99);
         #endif`
       )
@@ -784,6 +790,10 @@ export function createTerrain(scene, physics, textures) {
   function setSunDirection(dir) {
     if (!dir) return;
     terrainUniforms.uSunDir.value.copy(dir).normalize();
+  }
+
+  function setRainWetness(wetness) {
+    terrainUniforms.uRainWetness.value = clamp(Number(wetness) || 0, 0, 1);
   }
 
   function applyTextures(newTextures) {
@@ -1091,6 +1101,7 @@ export function createTerrain(scene, physics, textures) {
     getRiverCenterZ,
     setGraphicsTier,
     setSunDirection,
+    setRainWetness,
     updateTireTracks,
     applyTextures,
     dispose,

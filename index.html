@@ -7,6 +7,9 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0e1110" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Low Range: Offroad 4x4 Web</title>
     <meta
       name="description"
@@ -22,7 +25,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/src/style.css" />
@@ -112,220 +115,197 @@
           </div>
 
           <p class="title-hint">
-            WASD Drive · Click Tree/Rock Winch · E Reel · X Detach · G 2H/4H/4L · F/V Diff Locks · [ ] PSI · M Mute · H Telemetry
+            WASD Drive · Tap Anchor Winch · E Reel · G 2H/4H/4L · F/V Locks · [ ] PSI · T/Y Sky · L Lights · H Debug
           </p>
         </div>
       </section>
 
-      <!-- Active Driving HUD (Hidden while on Title Screen) -->
+      <!-- Active Driving HUD (Strict 4-Corner Safe-Area Zero-Overlap Layout) -->
       <div id="driving-hud" class="driving-hud is-hidden">
-        <!-- Top-Left Compact Speed, RPM, Checkpoint & Survival Bars -->
-        <div class="hud-top-left">
-          <div class="hud-bar-cluster">
-            <div class="hud-bar">
-              <span class="hud-speed">
-                <strong id="hud-speed-val">0</strong>
-                <span class="hud-unit">km/h</span>
-              </span>
-              <span class="hud-sep" aria-hidden="true">·</span>
-              <span id="hud-mode-badge" class="hud-mode-val">4H</span>
-              <span class="hud-sep" aria-hidden="true">·</span>
-              <span id="hud-surface-pill" class="hud-surface is-dirt">DIRT</span>
-              <span class="hud-sep" aria-hidden="true">·</span>
-              <span class="hud-meta">
-                <span id="hud-fps-val">60</span>
-                <span class="hud-unit">FPS</span>
-              </span>
-              <span class="hud-sep hud-profile-sep" aria-hidden="true">·</span>
-              <span id="hud-profile-val" class="hud-profile">Desktop</span>
+        <!-- =========================================================
+             TOP-LEFT: Ultra-Compact Driving Cluster (Max 230px Mobile)
+             ========================================================= -->
+        <div class="hud-top-left" aria-label="Driving Telemetry">
+          <!-- Row 1: Drive Strip ([4H] + Speed + Slim RPM + CP 1/5 • 60m) -->
+          <div class="hud-drive-strip">
+            <span id="hud-mode-badge" class="hud-gear-badge">4H</span>
+            <span class="hud-speed-compact">
+              <strong id="hud-speed-val">0</strong>
+              <span class="hud-unit">km/h</span>
+            </span>
+            <div class="hud-rpm-track" aria-label="Engine RPM">
+              <div id="hud-rpm-fill" class="hud-rpm-fill"></div>
+              <span class="hud-rpm-redline-tick" aria-hidden="true"></span>
             </div>
+            <span id="hud-cp-compact" class="hud-cp-compact">CP 1/5 • 68m</span>
+          </div>
 
-            <!-- Horizontal Engine RPM Bar (750–4500 RPM) -->
-            <div class="hud-rpm-row" aria-label="Engine RPM">
-              <span class="hud-rpm-label">RPM</span>
-              <div class="hud-rpm-track">
-                <div id="hud-rpm-fill" class="hud-rpm-fill"></div>
-                <span class="hud-rpm-redline-tick" aria-hidden="true"></span>
+          <!-- Row 2: Vitals Strip (Slim FUEL + RIG side-by-side, 22px height) -->
+          <div class="hud-vitals-strip" aria-label="Fuel and Rig Health">
+            <div class="vital-item">
+              <span class="vital-label">FUEL</span>
+              <div class="vital-track">
+                <div id="hud-fuel-fill" class="vital-fill is-fuel"></div>
               </div>
-              <span id="hud-rpm-val" class="hud-rpm-val">750</span>
+              <span id="hud-fuel-val" class="vital-val">100%</span>
             </div>
-          </div>
-
-          <div class="hud-trail-bar">
-            <span id="hud-cp-progress" class="hud-cp-code">CP 1/5</span>
-            <span class="hud-sep" aria-hidden="true">·</span>
-            <span id="hud-cp-next" class="hud-cp-name">Boggy Basin</span>
-            <span class="hud-sep" aria-hidden="true">·</span>
-            <span id="hud-cp-dist" class="hud-cp-dist">68m</span>
-          </div>
-
-          <!-- Compact Survival Gauges: Fuel & Rig Health -->
-          <div class="hud-survival-panel" aria-label="Fuel and Rig Health">
-            <div class="survival-gauge">
-              <span class="survival-label">FUEL</span>
-              <div class="survival-track">
-                <div id="hud-fuel-fill" class="survival-fill is-fuel"></div>
+            <span class="vital-divider" aria-hidden="true"></span>
+            <div class="vital-item">
+              <span class="vital-label">RIG</span>
+              <div class="vital-track">
+                <div id="hud-health-fill" class="vital-fill is-health"></div>
               </div>
-              <span id="hud-fuel-val" class="survival-val">100%</span>
+              <span id="hud-health-val" class="vital-val">100%</span>
             </div>
+          </div>
 
-            <div class="survival-gauge">
-              <span class="survival-label">RIG</span>
-              <div class="survival-track">
-                <div id="hud-health-fill" class="survival-fill is-health"></div>
+          <!-- Contextual Water Depth Mini-Pill (Auto-hidden on dry land) -->
+          <div id="water-depth-hud" class="water-depth-pill is-hidden" aria-live="polite">
+            <div class="water-pill-row">
+              <span class="water-pill-label">DEPTH</span>
+              <strong id="water-depth-val" class="water-pill-val">0.0m</strong>
+              <div class="water-pill-track">
+                <div id="water-depth-fill" class="water-depth-fill"></div>
+                <span class="water-snorkel-tick" title="Snorkel Threshold"></span>
               </div>
-              <span id="hud-health-val" class="survival-val">100%</span>
+              <span id="snorkel-badge" class="snorkel-badge is-hidden">SNORKEL</span>
             </div>
           </div>
         </div>
 
-        <!-- Contextual Water Depth & Snorkel Status Bar (Auto-hides on dry land) -->
-        <div id="water-depth-hud" class="water-depth-hud is-hidden" aria-live="polite">
-          <div class="water-depth-header">
-            <span class="water-depth-label">Water Depth</span>
-            <span id="water-depth-val" class="water-depth-val">0.00m</span>
-            <span id="snorkel-badge" class="snorkel-badge is-hidden">SNORKEL ACTIVE</span>
-          </div>
-          <div class="water-depth-track">
-            <div id="water-depth-fill" class="water-depth-fill"></div>
-            <span class="water-snorkel-tick" title="Snorkel Threshold"></span>
-          </div>
-        </div>
-
-        <!-- Contextual Checkpoint Service Banner (Green) -->
-        <div id="service-banner" class="service-banner is-hidden" role="status" aria-live="polite">
-          <span class="service-title">CHECKPOINT SERVICE: REFUELING &amp; REPAIRING</span>
-        </div>
-
-        <!-- Hydrolock Engine Stall Alert Banner -->
-        <div id="hydrolock-alert" class="hydrolock-alert is-hidden" role="alert">
-          <div class="hydrolock-text">
-            <strong>Engine Hydrolocked</strong>
-            <span>Snorkel submerged — winch onto dry ground or recover to last checkpoint.</span>
-          </div>
-          <button id="btn-hydrolock-recover" type="button" class="btn-recover-alert">
-            Recover CP
-          </button>
-        </div>
-
-        <!-- Out of Fuel Alert Banner -->
-        <div id="fuel-alert" class="fuel-alert is-hidden" role="alert">
-          <div class="fuel-alert-text">
-            <strong>OUT OF FUEL — WINCH OR RECOVER</strong>
-            <span>Electric winch stays powered to pull into a checkpoint for refueling.</span>
-          </div>
-          <button id="btn-fuel-recover" type="button" class="btn-recover-amber">
-            Recover CP
-          </button>
-        </div>
-
-        <!-- Top-Right Action Controls -->
+        <!-- =========================================================
+             TOP-RIGHT: [4x4] + [☰ MENU] + Stacked Mini Inclinometer
+             ========================================================= -->
         <div class="hud-top-right">
-          <button id="btn-setup-drawer" type="button" class="hud-btn setup-drawer-toggle is-hidden" aria-expanded="false" title="Toggle 4x4 Drivetrain Setup">
-            <span>4x4 Setup</span>
-          </button>
+          <div class="hud-top-right-actions">
+            <button
+              id="btn-setup-drawer"
+              type="button"
+              class="hud-action-btn hud-4x4-btn"
+              aria-expanded="false"
+              aria-controls="setup-4x4-panel"
+              title="4x4 Drivetrain Setup (G / F / V / [ ])"
+            >
+              <span class="btn-4x4-tag">4×4</span>
+              <span id="lbl-setup-badge" class="btn-4x4-state">4H</span>
+            </button>
 
-          <button id="btn-mute" type="button" class="hud-btn" aria-pressed="false" title="Mute / Unmute Audio (M)">
-            <svg id="icon-audio-on" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-            </svg>
-            <svg id="icon-audio-off" class="is-hidden" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-              <line x1="23" y1="9" x2="17" y2="15" />
-              <line x1="17" y1="9" x2="23" y2="15" />
-            </svg>
-            <span id="lbl-mute">Sound</span>
-            <kbd>M</kbd>
-          </button>
+            <button
+              id="btn-menu"
+              type="button"
+              class="hud-action-btn hud-menu-btn"
+              aria-expanded="false"
+              aria-controls="menu-drawer"
+              title="Open Game Menu"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+              <span>MENU</span>
+            </button>
+          </div>
 
-          <button id="btn-recover-cp" type="button" class="hud-btn" title="Recover to Last Checkpoint (C)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-            </svg>
-            <span>Recover CP</span>
-            <kbd>C</kbd>
-          </button>
+          <!-- Stacked Mini Inclinometer (Flex column child — NEVER overlaps top row) -->
+          <div id="inclinometer-hud" class="inclinometer-hud" aria-label="Pitch and Roll Inclinometer">
+            <div class="inclinometer-gauges">
+              <div class="inclinometer-dial">
+                <svg class="inclinometer-svg" viewBox="0 0 64 46" aria-hidden="true">
+                  <path d="M10 34 A22 22 0 0 1 54 34" fill="none" stroke="rgba(244,241,234,0.18)" stroke-width="2" />
+                  <line x1="8" y1="34" x2="56" y2="34" stroke="rgba(244,241,234,0.22)" stroke-width="1" stroke-dasharray="2 2" />
+                  <g id="inc-roll-rig" class="inc-rig-group">
+                    <rect x="20" y="13" width="24" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2.1" />
+                    <rect x="23" y="15" width="18" height="4.5" rx="1" fill="currentColor" opacity="0.28" />
+                    <rect x="17" y="25" width="5" height="9" rx="1" fill="currentColor" />
+                    <rect x="42" y="25" width="5" height="9" rx="1" fill="currentColor" />
+                    <line x1="22" y1="29" x2="42" y2="29" stroke="currentColor" stroke-width="1.6" />
+                  </g>
+                </svg>
+                <span id="inc-roll-val" class="inc-readout">ROLL 0°</span>
+              </div>
 
-          <button id="btn-reset" type="button" class="hud-btn" title="Reset Upright (R)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-              <path d="M3 3v5h5" />
-            </svg>
-            <span>Reset</span>
-            <kbd>R</kbd>
-          </button>
+              <span class="inc-divider" aria-hidden="true"></span>
 
-          <button id="btn-lights" type="button" class="hud-btn" aria-pressed="false" title="Toggle Headlights (L)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M9 18h6" />
-              <path d="M10 22h4" />
-              <path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z" />
-            </svg>
-            <span>Lights</span>
-            <kbd>L</kbd>
-          </button>
+              <div class="inclinometer-dial">
+                <svg class="inclinometer-svg" viewBox="0 0 64 46" aria-hidden="true">
+                  <path d="M10 34 A22 22 0 0 1 54 34" fill="none" stroke="rgba(244,241,234,0.18)" stroke-width="2" />
+                  <line x1="8" y1="34" x2="56" y2="34" stroke="rgba(244,241,234,0.22)" stroke-width="1" stroke-dasharray="2 2" />
+                  <g id="inc-pitch-rig" class="inc-rig-group">
+                    <path d="M14 26 L16 20 L24 19 L28 13 L47 13 L50 26 Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" />
+                    <circle cx="22" cy="30" r="4.3" fill="none" stroke="currentColor" stroke-width="2.2" />
+                    <circle cx="43" cy="30" r="4.3" fill="none" stroke="currentColor" stroke-width="2.2" />
+                  </g>
+                </svg>
+                <span id="inc-pitch-val" class="inc-readout">PITCH 0°</span>
+              </div>
+            </div>
+          </div>
 
-          <button id="btn-touch-toggle" type="button" class="hud-btn" aria-pressed="false" title="Toggle Touch Controls">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="5" y="2" width="14" height="20" rx="2" />
-              <line x1="12" y1="18" x2="12.01" y2="18" />
-            </svg>
-            <span>Touch</span>
-          </button>
+          <!-- Clean 4x4 Popover Drawer (Anchored below Top-Right on Mobile; right-docked on Desktop) -->
+          <section id="setup-4x4-panel" class="setup-panel is-hidden" aria-label="4x4 Drivetrain Setup">
+            <div class="setup-row" role="group" aria-label="Transfer Case">
+              <span class="setup-label">Drive <kbd>G</kbd></span>
+              <div class="segmented-control">
+                <button id="btn-tc-2h" type="button" class="seg-btn" data-tc="2H">2H</button>
+                <button id="btn-tc-4h" type="button" class="seg-btn is-active" data-tc="4H">4H</button>
+                <button id="btn-tc-4l" type="button" class="seg-btn" data-tc="4L">4L</button>
+              </div>
+            </div>
 
-          <button id="btn-telemetry" type="button" class="hud-btn" aria-pressed="false" title="Toggle Telemetry (H)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-            </svg>
-            <span>Telemetry</span>
-            <kbd>H</kbd>
-          </button>
+            <div class="setup-diff-grid" role="group" aria-label="Differential Locks">
+              <button id="btn-diff-front" type="button" class="diff-btn" aria-pressed="false" title="Toggle Front Differential Lock (F)">
+                <span>FRONT</span>
+                <span id="lbl-diff-front" class="diff-state">OPEN</span>
+              </button>
+              <button id="btn-diff-rear" type="button" class="diff-btn" aria-pressed="false" title="Toggle Rear Differential Lock (V)">
+                <span>REAR</span>
+                <span id="lbl-diff-rear" class="diff-state">OPEN</span>
+              </button>
+            </div>
 
-          <button id="btn-graphics" type="button" class="hud-btn" aria-expanded="false" aria-controls="graphics-menu" title="Graphics & Texture Quality">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
-            <span id="lbl-graphics-tier">HIGH</span>
-          </button>
+            <div class="setup-row" role="group" aria-label="Tire Pressure">
+              <span class="setup-label">Tires <kbd>[ ]</kbd></span>
+              <div class="psi-stepper">
+                <button id="btn-psi-down" type="button" class="psi-step-btn" title="Air Down -4 PSI ([)" aria-label="Decrease Tire PSI">−</button>
+                <span id="hud-psi-val" class="psi-readout">28 PSI</span>
+                <button id="btn-psi-up" type="button" class="psi-step-btn" title="Air Up +4 PSI (])" aria-label="Increase Tire PSI">+</button>
+              </div>
+            </div>
+          </section>
         </div>
 
-        <!-- Compact Graphics & Ultra PBR Texture Quality Menu -->
-        <aside id="graphics-menu" class="graphics-menu is-hidden" aria-label="Graphics Quality Settings">
-          <div class="graphics-menu-head">
-            <span class="graphics-menu-title">Texture Quality</span>
-            <span id="gfx-meta-badge" class="graphics-menu-meta">2048px · 8x AF</span>
-          </div>
-          <div class="graphics-tier-grid" role="radiogroup" aria-label="Texture Tier">
-            <button type="button" class="gfx-tier-btn" data-tier="LOW">
-              <strong>LOW</strong>
-              <span>512px · Battery</span>
-            </button>
-            <button type="button" class="gfx-tier-btn" data-tier="AUTO">
-              <strong>AUTO</strong>
-              <span>1K + Micro</span>
-            </button>
-            <button type="button" class="gfx-tier-btn is-active" data-tier="HIGH">
-              <strong>HIGH</strong>
-              <span>2K + 1K Micro</span>
-            </button>
-            <button type="button" class="gfx-tier-btn" data-tier="ULTRA">
-              <strong>ULTRA</strong>
-              <span>4K + 16x Micro</span>
-            </button>
-          </div>
-          <div class="graphics-menu-footer">
-            <button id="btn-scan-textures" type="button" class="gfx-pack-btn">
-              Load /textures/ Pack
-            </button>
-            <span id="gfx-status-text" class="gfx-status-text">Procedural Ultra PBR active</span>
-          </div>
-        </aside>
+        <!-- =========================================================
+             CONTEXTUAL BANNERS (Service, Hydrolock, Out of Fuel)
+             ========================================================= -->
+        <div id="service-banner" class="service-banner is-hidden" role="status" aria-live="polite">
+          <span>CHECKPOINT SERVICE: REFUELING &amp; REPAIRING</span>
+        </div>
 
-        <!-- Collapsible Telemetry Debug Panel (H key) -->
+        <div id="hydrolock-alert" class="status-alert is-danger is-hidden" role="alert">
+          <div class="status-alert-text">
+            <strong>Engine Hydrolocked</strong>
+            <span>Snorkel submerged — winch out or recover to CP.</span>
+          </div>
+          <button id="btn-hydrolock-recover" type="button" class="btn-recover-alert">Recover CP</button>
+        </div>
+
+        <div id="fuel-alert" class="status-alert is-amber is-hidden" role="alert">
+          <div class="status-alert-text">
+            <strong>Out of Fuel</strong>
+            <span>Electric winch stays active to pull into a checkpoint.</span>
+          </div>
+          <button id="btn-fuel-recover" type="button" class="btn-recover-amber">Recover CP</button>
+        </div>
+
+        <!-- =========================================================
+             COLLAPSIBLE TELEMETRY DEBUG PANEL (H key or Menu toggle)
+             ========================================================= -->
         <aside id="telemetry-panel" class="telemetry-panel is-hidden" aria-label="Vehicle Telemetry">
+          <div class="telemetry-row">
+            <span class="telemetry-label">Perf / Profile</span>
+            <span id="tel-perf" class="telemetry-val">60 FPS · Desktop</span>
+          </div>
           <div class="telemetry-row">
             <span class="telemetry-label">Throttle / Brake</span>
             <span id="tel-pedals" class="telemetry-val">0% / 0%</span>
@@ -340,11 +320,15 @@
           </div>
           <div class="telemetry-row">
             <span class="telemetry-label">Surface / Mud / Wet</span>
-            <span id="tel-surface" class="telemetry-val">DIRT · 0% · 0%</span>
+            <span id="tel-surface" class="telemetry-val">DIRT · M0% · W0%</span>
+          </div>
+          <div class="telemetry-row">
+            <span class="telemetry-label">Sky / Weather</span>
+            <span id="tel-weather" class="telemetry-val">Afternoon · Clear</span>
           </div>
           <div class="telemetry-row">
             <span class="telemetry-label">Winch State / Dist</span>
-            <span id="tel-winch" class="telemetry-val">IDLE · 0 anchors</span>
+            <span id="tel-winch" class="telemetry-val">IDLE · 0 in 25m</span>
           </div>
           <div class="telemetry-row">
             <span class="telemetry-label">Fuel / Durability</span>
@@ -371,12 +355,8 @@
             <span id="tel-tex-tier" class="telemetry-val">HIGH · 2048px</span>
           </div>
           <div class="telemetry-row">
-            <span class="telemetry-label">Anisotropy</span>
-            <span id="tel-tex-aniso" class="telemetry-val">8x</span>
-          </div>
-          <div class="telemetry-row">
-            <span class="telemetry-label">GPU MaxTexSize</span>
-            <span id="tel-tex-max" class="telemetry-val">4096px</span>
+            <span class="telemetry-label">Aniso / MaxTex</span>
+            <span id="tel-tex-gpu" class="telemetry-val">8x · 4096px</span>
           </div>
 
           <div class="telemetry-divider"></div>
@@ -423,116 +403,48 @@
           </div>
         </aside>
 
-        <!-- Live Cockpit Pitch & Roll Inclinometer (SVG Rear-Roll + Side-Pitch) -->
-        <div id="inclinometer-hud" class="inclinometer-hud" aria-label="Pitch and Roll Inclinometer">
-          <div class="inclinometer-gauges">
-            <!-- Rear-View Roll Gauge -->
-            <div class="inclinometer-dial">
-              <svg class="inclinometer-svg" viewBox="0 0 64 52" aria-hidden="true">
-                <path d="M8 38 A24 24 0 0 1 56 38" fill="none" stroke="rgba(244,241,234,0.18)" stroke-width="2" />
-                <line x1="6" y1="38" x2="58" y2="38" stroke="rgba(244,241,234,0.22)" stroke-width="1" stroke-dasharray="2 2" />
-                <g id="inc-roll-rig" class="inc-rig-group">
-                  <!-- Rear 4x4 silhouette -->
-                  <rect x="20" y="16" width="24" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2" />
-                  <rect x="23" y="18" width="18" height="5" rx="1" fill="currentColor" opacity="0.28" />
-                  <rect x="17" y="29" width="5" height="9" rx="1" fill="currentColor" />
-                  <rect x="42" y="29" width="5" height="9" rx="1" fill="currentColor" />
-                  <line x1="22" y1="33" x2="42" y2="33" stroke="currentColor" stroke-width="1.6" />
-                </g>
-              </svg>
-              <span id="inc-roll-val" class="inc-readout">ROLL 0°</span>
-            </div>
-
-            <span class="inc-divider" aria-hidden="true"></span>
-
-            <!-- Side-View Pitch Gauge -->
-            <div class="inclinometer-dial">
-              <svg class="inclinometer-svg" viewBox="0 0 64 52" aria-hidden="true">
-                <path d="M8 38 A24 24 0 0 1 56 38" fill="none" stroke="rgba(244,241,234,0.18)" stroke-width="2" />
-                <line x1="6" y1="38" x2="58" y2="38" stroke="rgba(244,241,234,0.22)" stroke-width="1" stroke-dasharray="2 2" />
-                <g id="inc-pitch-rig" class="inc-rig-group">
-                  <!-- Side 4x4 silhouette (facing left = forward) -->
-                  <path d="M14 29 L16 23 L24 22 L28 16 L47 16 L50 29 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-                  <circle cx="22" cy="34" r="4.5" fill="none" stroke="currentColor" stroke-width="2.2" />
-                  <circle cx="43" cy="34" r="4.5" fill="none" stroke="currentColor" stroke-width="2.2" />
-                </g>
-              </svg>
-              <span id="inc-pitch-val" class="inc-readout">PITCH 0°</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Contextual Bottom-Center Winch Recovery Bar -->
+        <!-- =========================================================
+             BOTTOM-CENTER: Compact Contextual Winch Pill (Max 170px)
+             ========================================================= -->
         <div id="winch-controls" class="winch-controls is-hidden" aria-label="Winch Recovery Controls">
-          <!-- Detached State: Quick Attach Hint when Anchors are Within 25m -->
+          <!-- Detached: Single compact amber pill [⚓ HOOK (N)] -->
           <div id="winch-idle-row" class="winch-row">
-            <span id="winch-hint-text" class="winch-hint-text">Tap glowing anchor to winch</span>
-            <button id="btn-winch-nearest" type="button" class="winch-btn winch-btn-hook">
-              Hook Nearest
+            <button id="btn-winch-nearest" type="button" class="winch-btn winch-btn-hook" title="Attach Winch to Nearest Anchor">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="5" r="3" />
+                <line x1="12" y1="22" x2="12" y2="8" />
+                <path d="M5 12H2a10 10 0 0 0 20 0h-3" />
+              </svg>
+              <span id="winch-hook-label">HOOK (1)</span>
             </button>
           </div>
 
-          <!-- Attached State: Hold to Reel In + Detach -->
+          <!-- Attached: Two compact side-by-side buttons [HOLD: REEL] + [✕] -->
           <div id="winch-active-row" class="winch-row is-hidden">
-            <span id="winch-dist-label" class="winch-dist-label">12.4m · TREE</span>
-            <button id="btn-winch-reel" type="button" class="winch-btn winch-btn-reel">
-              <span>HOLD: REEL IN</span>
-              <kbd>E</kbd>
+            <button id="btn-winch-reel" type="button" class="winch-btn winch-btn-reel" title="Hold to Reel Winch (E)">
+              <span id="winch-reel-label">HOLD: REEL</span>
             </button>
-            <button id="btn-winch-detach" type="button" class="winch-btn winch-btn-detach">
-              <span>DETACH</span>
-              <kbd>X</kbd>
+            <button id="btn-winch-detach" type="button" class="winch-btn winch-btn-detach" aria-label="Detach Winch (X)" title="Detach Winch (X)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
             </button>
           </div>
         </div>
 
-        <!-- Responsive 4x4 Mechanical Setup Panel (Bottom-center on Desktop; collapsible drawer on Mobile) -->
-        <section id="setup-4x4-panel" class="setup-panel" aria-label="4x4 Drivetrain Setup">
-          <div class="setup-group" role="group" aria-label="Transfer Case">
-            <span class="setup-group-label">Drive <kbd>G</kbd></span>
-            <div class="segmented-control">
-              <button id="btn-tc-2h" type="button" class="seg-btn" data-tc="2H">2H</button>
-              <button id="btn-tc-4h" type="button" class="seg-btn is-active" data-tc="4H">4H</button>
-              <button id="btn-tc-4l" type="button" class="seg-btn" data-tc="4L">4L</button>
-            </div>
-          </div>
-
-          <span class="setup-sep" aria-hidden="true"></span>
-
-          <div class="setup-group" role="group" aria-label="Differential Locks">
-            <button id="btn-diff-front" type="button" class="diff-btn" aria-pressed="false" title="Toggle Front Differential Lock (F)">
-              <span>Front Diff</span>
-              <span id="lbl-diff-front" class="diff-state">OPEN</span>
-              <kbd>F</kbd>
-            </button>
-            <button id="btn-diff-rear" type="button" class="diff-btn" aria-pressed="false" title="Toggle Rear Differential Lock (V)">
-              <span>Rear Diff</span>
-              <span id="lbl-diff-rear" class="diff-state">OPEN</span>
-              <kbd>V</kbd>
-            </button>
-          </div>
-
-          <span class="setup-sep" aria-hidden="true"></span>
-
-          <div class="setup-group" role="group" aria-label="Tire Pressure">
-            <div class="psi-stepper">
-              <button id="btn-psi-down" type="button" class="psi-step-btn" title="Air Down -4 PSI ([)" aria-label="Decrease Tire PSI">−</button>
-              <span id="hud-psi-val" class="psi-readout">28 PSI</span>
-              <button id="btn-psi-up" type="button" class="psi-step-btn" title="Air Up +4 PSI (])" aria-label="Increase Tire PSI">+</button>
-            </div>
-          </div>
-        </section>
-
-        <!-- Mobile / Touch Overlay Controls -->
+        <!-- =========================================================
+             BOTTOM CORNERS: Touch Steering Pads & Progressive Pedals
+             ========================================================= -->
         <div id="touch-controls" class="touch-controls is-hidden" aria-label="Touch Driving Controls">
           <div class="touch-steer-group">
             <button id="touch-steer-left" type="button" class="steer-pad" aria-label="Steer Left">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="15 18 9 12 15 6" />
               </svg>
             </button>
             <button id="touch-steer-right" type="button" class="steer-pad" aria-label="Steer Right">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="9 18 15 12 9 6" />
               </svg>
             </button>
@@ -552,6 +464,137 @@
             </div>
           </div>
         </div>
+
+        <!-- =========================================================
+             UNIFIED SLIDE-OVER ☰ MENU DRAWER
+             ========================================================= -->
+        <div id="menu-backdrop" class="menu-backdrop is-hidden" aria-hidden="true"></div>
+        <aside id="menu-drawer" class="menu-drawer is-hidden" role="dialog" aria-modal="true" aria-label="Game Menu">
+          <div class="menu-drawer-header">
+            <span class="menu-drawer-title">Expedition Menu</span>
+            <button id="btn-menu-close" type="button" class="menu-close-btn" aria-label="Close Menu">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="menu-drawer-body">
+            <!-- Section 1: Quick Actions (2x2 Tactile Grid) -->
+            <div class="menu-section">
+              <div class="menu-section-head">
+                <span class="menu-section-title">Quick Actions</span>
+              </div>
+              <div class="menu-actions-grid">
+                <button id="btn-lights" type="button" class="menu-action-tile" aria-pressed="false">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 18h6" />
+                    <path d="M10 22h4" />
+                    <path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z" />
+                  </svg>
+                  <span id="lbl-lights">Lights: OFF</span>
+                </button>
+
+                <button id="btn-mute" type="button" class="menu-action-tile" aria-pressed="false">
+                  <svg id="icon-audio-on" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                  </svg>
+                  <svg id="icon-audio-off" class="is-hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <line x1="23" y1="9" x2="17" y2="15" />
+                    <line x1="17" y1="9" x2="23" y2="15" />
+                  </svg>
+                  <span id="lbl-mute">Sound: ON</span>
+                </button>
+
+                <button id="btn-reset" type="button" class="menu-action-tile">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                    <path d="M3 3v5h5" />
+                  </svg>
+                  <span>Reset Upright</span>
+                </button>
+
+                <button id="btn-recover-cp" type="button" class="menu-action-tile">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  </svg>
+                  <span>Recover to CP</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Section 2: Sky & Weather -->
+            <div class="menu-section">
+              <div class="menu-section-head">
+                <span class="menu-section-title">Sky &amp; Weather</span>
+                <button id="btn-weather-autocycle" type="button" class="menu-chip-toggle" aria-pressed="false">
+                  Auto Cycle: OFF
+                </button>
+              </div>
+
+              <div class="menu-sub-label">Time of Day <kbd>T</kbd></div>
+              <div class="menu-pill-grid is-4col" role="radiogroup" aria-label="Time of Day">
+                <button type="button" class="menu-pill-btn weather-time-btn" data-time="MORNING">Morning</button>
+                <button type="button" class="menu-pill-btn weather-time-btn is-active" data-time="AFTERNOON">Afternoon</button>
+                <button type="button" class="menu-pill-btn weather-time-btn" data-time="EVENING">Evening</button>
+                <button type="button" class="menu-pill-btn weather-time-btn" data-time="NIGHT">Night</button>
+              </div>
+
+              <div class="menu-sub-label">Weather <kbd>Y</kbd></div>
+              <div class="menu-pill-grid is-4col" role="radiogroup" aria-label="Weather Mode">
+                <button type="button" class="menu-pill-btn weather-mode-btn is-active" data-weather="CLEAR">Clear</button>
+                <button type="button" class="menu-pill-btn weather-mode-btn" data-weather="CLOUDY">Cloudy</button>
+                <button type="button" class="menu-pill-btn weather-mode-btn" data-weather="FOGGY">Foggy</button>
+                <button type="button" class="menu-pill-btn weather-mode-btn" data-weather="RAIN">Rain</button>
+              </div>
+            </div>
+
+            <!-- Section 3: Graphics & Display -->
+            <div class="menu-section">
+              <div class="menu-section-head">
+                <span class="menu-section-title">Graphics &amp; Display</span>
+                <span id="gfx-meta-badge" class="menu-section-meta">1024px · 4x AF</span>
+              </div>
+
+              <div class="menu-pill-grid is-4col" role="radiogroup" aria-label="Graphics Quality Tier">
+                <button type="button" class="menu-pill-btn gfx-tier-btn" data-tier="LOW">LOW</button>
+                <button type="button" class="menu-pill-btn gfx-tier-btn" data-tier="AUTO">AUTO</button>
+                <button type="button" class="menu-pill-btn gfx-tier-btn is-active" data-tier="HIGH">HIGH</button>
+                <button type="button" class="menu-pill-btn gfx-tier-btn" data-tier="ULTRA">ULTRA</button>
+              </div>
+
+              <div class="menu-display-row">
+                <button id="btn-telemetry" type="button" class="menu-toggle-btn" aria-pressed="false">
+                  <span>Telemetry Debug (H)</span>
+                  <span id="lbl-telemetry-state" class="toggle-state">OFF</span>
+                </button>
+
+                <button id="btn-touch-toggle" type="button" class="menu-toggle-btn" aria-pressed="false">
+                  <span>Touch Controls</span>
+                  <span id="lbl-touch-state" class="toggle-state">OFF</span>
+                </button>
+
+                <button id="btn-fullscreen" type="button" class="menu-toggle-btn is-hidden" aria-pressed="false">
+                  <span>⛶ Fullscreen</span>
+                  <span id="lbl-fullscreen-state" class="toggle-state">OFF</span>
+                </button>
+              </div>
+
+              <div class="menu-pack-row">
+                <button id="btn-scan-textures" type="button" class="gfx-pack-btn">Load /textures/ Pack</button>
+                <span id="gfx-status-text" class="gfx-status-text">Procedural Ultra PBR active</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="menu-drawer-footer">
+            <button id="btn-menu-resume" type="button" class="btn-menu-resume">Resume Driving</button>
+          </div>
+        </aside>
       </div>
 
       <!-- Portrait-to-Landscape Mobile Prompt -->
@@ -563,7 +606,7 @@
           </svg>
           <h2>Rotate for Best View</h2>
           <p>Landscape orientation gives full room for steering pads and progressive pedals.</p>
-          <button id="btn-dismiss-rotate" type="button" class="hud-btn">Continue in Portrait</button>
+          <button id="btn-dismiss-rotate" type="button" class="hud-action-btn">Continue in Portrait</button>
         </div>
       </div>
 

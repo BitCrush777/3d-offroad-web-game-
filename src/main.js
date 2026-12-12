@@ -1,5 +1,13 @@
 import * as THREE from 'three';
-import { DEFAULT_TEXTURE_TIER, DEVICE, VEHICLE_SPEC, WATER_SPEC, WORLD_SPEC } from './config.js';
+import {
+  DEVICE,
+  VEHICLE_SPEC,
+  WATER_SPEC,
+  WORLD_SPEC,
+  getInitialTextureTier,
+  resolveEffectiveDpr,
+  saveTextureTier,
+} from './config.js';
 import { createProceduralTexturesAsync, loadExternalTexturePack } from './textures.js';
 import { createPhysicsWorld } from './physics.js';
 import { createTerrain } from './terrain.js';
@@ -14,6 +22,7 @@ import { createSoundEngine } from './audio.js';
 import { createInputManager } from './input.js';
 import { createUI } from './ui.js';
 import { createPostFX } from './postfx.js';
+import { createWeatherSystem } from './weather.js';
 
 // Pre-allocated scratch vectors for zero-GC particle emissions
 const _pWheelPos = new THREE.Vector3();
@@ -47,6 +56,9 @@ async function initApp() {
     winchAttachNearest: null,
     selectGraphicsTier: null,
     loadExternalPack: null,
+    selectTimePreset: null,
+    selectWeatherPreset: null,
+    toggleAutoCycle: null,
   };
 
   const ui = createUI({
@@ -64,6 +76,9 @@ async function initApp() {
     onWinchAttachNearest: () => actionHooks.winchAttachNearest?.(),
     onSelectGraphicsTier: (tier) => actionHooks.selectGraphicsTier?.(tier),
     onLoadExternalPack: () => actionHooks.loadExternalPack?.(),
+    onSelectTimePreset: (id) => actionHooks.selectTimePreset?.(id),
+    onSelectWeatherPreset: (id) => actionHooks.selectWeatherPreset?.(id),
+    onToggleAutoCycle: () => actionHooks.toggleAutoCycle?.(),
   });
 
   try {
@@ -76,8 +91,18 @@ async function initApp() {
     return;
   }
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DEVICE.dprCap));
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  function getViewportSize() {
+    const vv = window.visualViewport;
+    return {
+      width: Math.max(1, Math.round(vv?.width || window.innerWidth)),
+      height: Math.max(1, Math.round(vv?.height || window.innerHeight)),
+    };
+  }
+
+  const initialTier = getInitialTextureTier();
+  const initialVp = getViewportSize();
+  renderer.setPixelRatio(resolveEffectiveDpr({ tier: initialTier }));
+  renderer.setSize(initialVp.width, initialVp.height);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = WORLD_SPEC.toneMappingExposure;
@@ -90,28 +115,36 @@ async function initApp() {
   scene.background = new THREE.Color(WORLD_SPEC.fogColor);
 
   // Non-blocking async Ultra PBR texture synthesis with smooth loading bar progress
-  let textures = await createProceduralTexturesAsync(renderer, DEFAULT_TEXTURE_TIER, (pct, label) => {
+  let textures = await createProceduralTexturesAsync(renderer, initialTier, (pct, label) => {
     ui.setLoadingProgress(pct, label);
   });
+  renderer.setPixelRatio(resolveEffectiveDpr(textures.meta));
 
   // Build modular Phase 1–4 + 3D Depth subsystems in strict dependency order
   const physics = createPhysicsWorld();
   const terrain = createTerrain(scene, physics, textures);
   const world = createWorld(scene, renderer, textures, physics, terrain);
-  terrain.setSunDirection(world.sunDirection);
+  const sound = createSoundEngine();
+  const weather = createWeatherSystem(scene, renderer, {
+    onThunder: (intensity) => sound.playThunderRoll(intensity),
+    onStateChange: (wState) => ui.syncWeatherUI(wState),
+  });
+  weather.setGraphicsTier(textures.meta);
+  terrain.setSunDirection(weather.state.activeLightDir);
   terrain.setGraphicsTier(textures.meta);
-  const water = createWaterSystem(scene, terrain, textures, world.sunDirection);
+  const water = createWaterSystem(scene, terrain, textures, weather.state.activeLightDir);
   const particles = createParticleSystem(scene, textures);
   const drivetrain = createDrivetrain();
-  const sound = createSoundEngine();
   const vehicle = createVehicle(scene, physics, textures, {
     onImpact: (intensity) => sound.playImpactThud(intensity),
     onBumpStop: (intensity) => sound.playBumpStopThud(intensity),
   });
   vehicle.setGraphicsTier(textures.meta.vehicleLodTier);
-  const cameraRig = createCameraRig(window.innerWidth / Math.max(1, window.innerHeight));
+  vehicle.setHeadlightShadowEnabled(Boolean(textures.meta.headlightShadows));
+  const cameraRig = createCameraRig(initialVp.width / Math.max(1, initialVp.height));
   const postfx = createPostFX(renderer, scene, cameraRig.camera);
   postfx.setGraphicsTier(textures.meta);
+  postfx.setSize(initialVp.width, initialVp.height, resolveEffectiveDpr(textures.meta));
   const winch = createWinchSystem({
     scene,
     camera: cameraRig.camera,
@@ -121,6 +154,9 @@ async function initApp() {
     onDetach: () => sound.playWinchClick(false),
   });
 
+  // Sync initial calibrated Afternoon Clear atmosphere before first rendered frame
+  weather.update(0.016, cameraRig.camera.position, { world, terrain, water });
+  ui.syncWeatherUI(weather.state);
   ui.setGraphicsMeta(textures.meta);
   ui.hideLoader();
 
@@ -193,11 +229,15 @@ async function initApp() {
       },
       onRecoverCheckpoint: () => recoverToCheckpoint(),
       onToggleLights: (enabled) => {
+        lightsAutoActivated = false;
         vehicle.setLights(enabled);
         ui.setLightsState(enabled);
       },
       onToggleMute: () => toggleMute(),
       onToggleTelemetry: () => ui.toggleTelemetry(),
+      onCycleTime: () => weather.cycleTimePreset(),
+      onCycleWeather: () => weather.cycleWeatherPreset(),
+      onEscape: () => ui.closeOverlays(),
       onDrivetrainChange: (dtState) => ui.syncDrivetrainUI(dtState),
       onPsiLowered: () => sound.playPsiHiss(),
       onWinchDetach: () => winch.detach(),
@@ -208,6 +248,9 @@ async function initApp() {
       },
     },
   });
+
+  let lastAutoLightsWanted = weather.state.autoHeadlightsWanted;
+  let lightsAutoActivated = false;
 
   ui.syncDrivetrainUI(input.state);
 
@@ -232,9 +275,13 @@ async function initApp() {
   };
   actionHooks.recoverCheckpoint = recoverToCheckpoint;
   actionHooks.toggleLights = (enabled) => {
+    lightsAutoActivated = false;
     vehicle.setLights(enabled);
     input.setLightsState(enabled);
   };
+  actionHooks.selectTimePreset = (id) => weather.setTimePreset(id);
+  actionHooks.selectWeatherPreset = (id) => weather.setWeatherPreset(id);
+  actionHooks.toggleAutoCycle = () => weather.toggleAutoCycle();
   actionHooks.toggleMute = toggleMute;
   actionHooks.setTransferCase = (mode) => input.setTransferCase(mode);
   actionHooks.toggleFrontDiff = () => input.toggleFrontDiff();
@@ -266,20 +313,22 @@ async function initApp() {
       world.applyTextures(nextTextures);
       vehicle.applyTextures(nextTextures);
       vehicle.setGraphicsTier(nextTextures.meta.vehicleLodTier);
+      vehicle.setHeadlightShadowEnabled(Boolean(nextTextures.meta.headlightShadows));
+      weather.setGraphicsTier(nextTextures.meta);
       water.applyTextures(nextTextures);
       particles.applyTextures(nextTextures);
 
       const prevTextures = textures;
       textures = nextTextures;
       prevTextures.dispose();
+      saveTextureTier(textures.meta.tier);
 
-      const nextDpr = Math.min(
-        window.devicePixelRatio || 1,
-        DEVICE.dprCap * (textures.meta.dprMultiplier || 1)
-      );
+      const vp = getViewportSize();
+      const nextDpr = resolveEffectiveDpr(textures.meta);
       renderer.setPixelRatio(nextDpr);
+      renderer.setSize(vp.width, vp.height);
       postfx.setGraphicsTier(textures.meta);
-      postfx.setSize(window.innerWidth, Math.max(1, window.innerHeight), nextDpr);
+      postfx.setSize(vp.width, vp.height, nextDpr);
       ui.setGraphicsMeta(textures.meta);
       ui.setGraphicsBusy(
         false,
@@ -317,17 +366,22 @@ async function initApp() {
     renderer.compile(scene, cameraRig.camera);
   }
 
-  function onResize() {
-    const w = window.innerWidth;
-    const h = Math.max(1, window.innerHeight);
-    const dprMult = textures.meta?.dprMultiplier || 1;
-    const pr = Math.min(window.devicePixelRatio || 1, DEVICE.dprCap * dprMult);
+  let resizeDebounceId = 0;
+  function applyViewportResize() {
+    const vp = getViewportSize();
+    const pr = resolveEffectiveDpr(textures.meta);
     renderer.setPixelRatio(pr);
-    renderer.setSize(w, h);
-    postfx.setSize(w, h, pr);
-    cameraRig.resize(w, h);
+    renderer.setSize(vp.width, vp.height);
+    postfx.setSize(vp.width, vp.height, pr);
+    cameraRig.resize(vp.width, vp.height);
+  }
+  function onResize() {
+    window.clearTimeout(resizeDebounceId);
+    resizeDebounceId = window.setTimeout(applyViewportResize, 100);
   }
   window.addEventListener('resize', onResize);
+  window.addEventListener('orientationchange', onResize);
+  window.visualViewport?.addEventListener('resize', onResize);
 
   let contextLost = false;
   renderer.domElement.addEventListener('webglcontextlost', (e) => {
@@ -509,20 +563,44 @@ async function initApp() {
         vehicle.update(fixedDt, inputState, dtTelemetry);
       });
 
-      // Sync 3D chassis, wheels, live axles, mud/wetness finish & contact shadow
+      // Sync 3D chassis, wheels, live axles, mud/rain wetness finish & contact shadow
       vehicle.syncVisuals(
         inputState,
         drivetrain.telemetry,
         rawDt,
         surfaceContext,
         water.state,
-        terrain
+        terrain,
+        weather.state.wetness
       );
 
       const telemetry = vehicle.getTelemetry();
 
       // Update 3D steel winch cable & glowing reachable anchor target rings
       winch.updateVisuals(rawDt, vehicle);
+
+      // Update Dynamic Sky, Time-of-Day, Moon/Stars, 3D-Lit Clouds, Rain & Lightning
+      const weatherState = weather.update(rawDt, cameraRig.camera.position, {
+        world,
+        terrain,
+        water,
+      });
+
+      // Auto-headlights when entering Night or Rain/Storm (manual L toggle always overrides cleanly)
+      if (weatherState.autoHeadlightsWanted !== lastAutoLightsWanted) {
+        lastAutoLightsWanted = weatherState.autoHeadlightsWanted;
+        if (weatherState.autoHeadlightsWanted && !input.state.lights) {
+          lightsAutoActivated = true;
+          vehicle.setLights(true);
+          input.setLightsState(true);
+          ui.setLightsState(true);
+        } else if (!weatherState.autoHeadlightsWanted && lightsAutoActivated) {
+          lightsAutoActivated = false;
+          vehicle.setLights(false);
+          input.setLightsState(false);
+          ui.setLightsState(false);
+        }
+      }
 
       // Animate river water shader clock & live tire/bow wake rings
       water.updateVisuals(rawDt, vehicle);
@@ -544,7 +622,7 @@ async function initApp() {
       // Update exponential-damped showcase / chase camera
       cameraRig.update(rawDt, telemetry);
 
-      // Update procedural Web Audio channels (engine, surface tire, river/wading, winch, underwater muffle)
+      // Update procedural Web Audio channels (engine, tire, river, winch, rain patter, underwater muffle)
       sound.update({
         isPlaying,
         inputState,
@@ -553,10 +631,11 @@ async function initApp() {
         surfaceInfo: surfaceContext.dominantSurface,
         waterState: water.state,
         winchState: winch.state,
+        weatherState,
         cameraPos: cameraRig.camera.position,
       });
 
-      // Render Golden-Hour PBR frame (GTAO EffectComposer on HIGH/ULTRA; direct render on AUTO/LOW/Mobile)
+      // Render calibrated ACESFilmic frame (GTAO + HDR Bloom on HIGH/ULTRA; direct render on AUTO/LOW/Mobile)
       postfx.render();
 
       // Update HUD gauges, RPM bar, Fuel/Rig Health, Inclinometer, Winch Bar & Telemetry
@@ -568,7 +647,8 @@ async function initApp() {
         surfaceContext.dominantSurface,
         checkpointState,
         water.state,
-        winch.state
+        winch.state,
+        weatherState
       );
     }
 
@@ -581,12 +661,16 @@ async function initApp() {
   window.addEventListener('beforeunload', () => {
     window.cancelAnimationFrame(frameId);
     window.clearTimeout(frameId);
+    window.clearTimeout(resizeDebounceId);
     window.removeEventListener('resize', onResize);
+    window.removeEventListener('orientationchange', onResize);
+    window.visualViewport?.removeEventListener('resize', onResize);
     input.dispose();
     ui.dispose();
     winch.dispose();
     sound.dispose();
     postfx.dispose();
+    weather.dispose();
     vehicle.dispose();
     particles.dispose();
     water.dispose();

@@ -109,6 +109,11 @@ export function createWaterSystem(scene, terrain, textures, sunDirection) {
     uRiverBounds: { value: new THREE.Vector4(minX, minZ, width, depth) },
     uNormalMap: { value: textures.waterNormal },
     uSunDir: { value: sunDirection.clone().normalize() },
+    uSunColor: { value: new THREE.Color(0xfff4e0) },
+    uSkyZenithColor: { value: new THREE.Color(0x1b4e9b) },
+    uSkyHorizonColor: { value: new THREE.Color(0x8fbde0) },
+    uAmbientScale: { value: 1.0 },
+    uRainIntensity: { value: 0.0 },
     uFogColor: { value: new THREE.Color(WORLD_SPEC.fogColor) },
     uFogDensity: { value: WORLD_SPEC.fogDensity },
     uWakes: { value: wakes },
@@ -140,6 +145,11 @@ export function createWaterSystem(scene, terrain, textures, sunDirection) {
     uniform float uBedMaxY;
     uniform sampler2D uNormalMap;
     uniform vec3 uSunDir;
+    uniform vec3 uSunColor;
+    uniform vec3 uSkyZenithColor;
+    uniform vec3 uSkyHorizonColor;
+    uniform float uAmbientScale;
+    uniform float uRainIntensity;
     uniform vec3 uFogColor;
     uniform float uFogDensity;
     uniform vec4 uWakes[WAKE_COUNT];
@@ -172,12 +182,25 @@ export function createWaterSystem(scene, terrain, textures, sunDirection) {
 
       if (waterDepth <= 0.003) discard;
 
-      // Dual-scrolling procedural water ripples drifting downstream (+X)
-      vec2 uvA = vWorldPos.xz * 0.095 + vec2(-uTime * 0.11, uTime * 0.025);
-      vec2 uvB = vWorldPos.xz * 0.185 + vec2(-uTime * 0.16, -uTime * 0.055);
+      // Dual-scrolling procedural water ripples drifting downstream (+X), agitated slightly during rain
+      float rainSpeed = 1.0 + uRainIntensity * 0.65;
+      vec2 uvA = vWorldPos.xz * 0.095 + vec2(-uTime * 0.11 * rainSpeed, uTime * 0.025 * rainSpeed);
+      vec2 uvB = vWorldPos.xz * 0.185 + vec2(-uTime * 0.16 * rainSpeed, -uTime * 0.055 * rainSpeed);
       vec3 nA = texture2D(uNormalMap, uvA).rgb * 2.0 - 1.0;
       vec3 nB = texture2D(uNormalMap, uvB).rgb * 2.0 - 1.0;
-      vec2 rippleSlope = (nA.xy * 0.58 + nB.xy * 0.42) * 0.24;
+      vec2 rippleSlope = (nA.xy * 0.58 + nB.xy * 0.42) * (0.24 + uRainIntensity * 0.10);
+
+      // Subtle high-frequency raindrop splatter rings on river surface while raining
+      if (uRainIntensity > 0.02) {
+        vec2 rUv = vWorldPos.xz * 1.45;
+        vec2 cell = floor(rUv);
+        vec2 f = fract(rUv) - 0.5;
+        float h = hash21(cell);
+        float phase = fract(uTime * 2.2 + h * 6.283);
+        float ringD = length(f) - phase * 0.46;
+        float ring = sin(ringD * 42.0) * exp(-ringD * ringD * 180.0) * (1.0 - phase);
+        rippleSlope += normalize(f + vec2(0.0001)) * ring * 0.22 * uRainIntensity;
+      }
 
       // Live expanding concentric wakes + wake foam from bumper and submerged tires
       float wakeFoam = 0.0;
@@ -204,25 +227,23 @@ export function createWaterSystem(scene, terrain, textures, sunDirection) {
       vec3 V = normalize(cameraPosition - vWorldPos);
       float NdotV = max(dot(N, V), 0.02);
 
-      // Beer-Lambert depth absorption: clear olive-teal shallows -> deep river green-brown
+      // Beer-Lambert depth absorption scaled gently by ambient day/night level
       vec3 absorption = exp(-waterDepth * vec3(1.55, 0.82, 1.05));
-      vec3 shallowCol = vec3(0.26, 0.31, 0.20);
-      vec3 deepCol = vec3(0.035, 0.082, 0.072);
+      vec3 shallowCol = vec3(0.26, 0.31, 0.20) * uAmbientScale;
+      vec3 deepCol = vec3(0.035, 0.082, 0.072) * uAmbientScale;
       vec3 bodyColor = mix(deepCol, shallowCol, absorption);
 
-      // Schlick Fresnel golden-hour sky reflection
+      // Live Schlick Fresnel reflection synced to dynamic sky zenith & horizon colors
       float fresnel = 0.03 + 0.97 * pow(1.0 - NdotV, 4.6);
       vec3 R = reflect(-V, N);
-      float skyGrad = clamp(R.y * 1.4, 0.0, 1.0);
-      vec3 horizonReflect = vec3(0.86, 0.69, 0.49);
-      vec3 zenithReflect = vec3(0.32, 0.49, 0.68);
-      vec3 skyReflect = mix(horizonReflect, zenithReflect, skyGrad);
+      float skyGrad = clamp(R.y * 1.35, 0.0, 1.0);
+      vec3 skyReflect = mix(uSkyHorizonColor, uSkyZenithColor, skyGrad);
 
-      // Warm golden-hour sun specular sparkle
+      // Live Sun / Moon specular sparkle
       vec3 H = normalize(uSunDir + V);
-      float spec = pow(max(dot(N, H), 0.0), 120.0) * 1.45;
-      float broadSpec = pow(max(dot(N, H), 0.0), 18.0) * 0.22;
-      vec3 sunGlow = vec3(1.0, 0.86, 0.62) * (spec + broadSpec);
+      float spec = pow(max(dot(N, H), 0.0), 120.0) * (1.35 - uRainIntensity * 0.55);
+      float broadSpec = pow(max(dot(N, H), 0.0), 18.0) * (0.20 - uRainIntensity * 0.08);
+      vec3 sunGlow = uSunColor * (spec + broadSpec);
 
       vec3 waterColor = mix(bodyColor, skyReflect, clamp(fresnel * 0.88, 0.0, 0.92)) + sunGlow;
 
@@ -233,7 +254,7 @@ export function createWaterSystem(scene, terrain, textures, sunDirection) {
       float shoreFoam = shoreMask * smoothstep(0.36, 0.72, foamNoiseA * 0.65 + foamNoiseB * 0.35 + shoreMask * 0.28);
       float totalFoam = clamp(shoreFoam * 0.78 + wakeFoam * 0.72, 0.0, 0.92);
 
-      vec3 foamColor = vec3(0.92, 0.91, 0.87);
+      vec3 foamColor = vec3(0.90, 0.90, 0.88) * mix(0.26, 1.0, uAmbientScale);
       waterColor = mix(waterColor, foamColor, totalFoam);
 
       // Smooth soft-alpha shoreline fade (alpha -> 0 at depth = 0, zero harsh edge seam)
@@ -452,6 +473,25 @@ export function createWaterSystem(scene, terrain, textures, sunDirection) {
     }
   }
 
+  function syncAtmosphere(weatherState) {
+    if (!weatherState) return;
+    waterUniforms.uSunDir.value.copy(weatherState.activeLightDir).normalize();
+    waterUniforms.uSunColor.value.copy(weatherState.lightColor);
+    // Scale specular color strength realistically for night moonlight vs bright midday sun
+    const specScale = clamp(weatherState.lightIntensity / 2.8, 0.22, 1.15);
+    waterUniforms.uSunColor.value.multiplyScalar(specScale);
+    waterUniforms.uSkyZenithColor.value.copy(weatherState.zenithColor);
+    waterUniforms.uSkyHorizonColor.value.copy(weatherState.fogColor);
+    waterUniforms.uFogColor.value.copy(weatherState.fogColor);
+    waterUniforms.uFogDensity.value = weatherState.fogDensity;
+    waterUniforms.uRainIntensity.value = weatherState.rainIntensity || 0;
+    waterUniforms.uAmbientScale.value = clamp(
+      1.0 - (weatherState.nightFactor || 0) * 0.74 - (weatherState.cloudDarkness || 0) * 0.16,
+      0.18,
+      1.0
+    );
+  }
+
   function applyTextures(newTextures) {
     if (newTextures?.waterNormal) {
       waterUniforms.uNormalMap.value = newTextures.waterNormal;
@@ -470,6 +510,7 @@ export function createWaterSystem(scene, terrain, textures, sunDirection) {
     state,
     updatePhysics,
     updateVisuals,
+    syncAtmosphere,
     applyTextures,
     clearHydrolock,
     dispose,

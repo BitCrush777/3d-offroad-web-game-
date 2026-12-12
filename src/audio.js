@@ -91,6 +91,12 @@ export function createSoundEngine() {
   let winchFilter = null;
   let winchGain = null;
 
+  // Channel 5: Ambient Procedural Rain Patter (Soft Body + Crisp Highs)
+  let rainBodySource = null;
+  let rainBodyFilter = null;
+  let rainPatterFilter = null;
+  let rainGain = null;
+
   function applyMasterMuteState() {
     if (!ctx || !masterGain) return;
     const target = muted || hidden ? 0.0 : AUDIO_SPEC.masterGain;
@@ -274,6 +280,37 @@ export function createSoundEngine() {
       winchGain.connect(underwaterFilter);
       winchOscA.start();
       winchOscB.start();
+
+      // -----------------------------------------------------------------------
+      // 5. Continuous Procedural Rain Patter (Dual-Filtered Noise Bed)
+      // -----------------------------------------------------------------------
+      rainBodySource = ctx.createBufferSource();
+      rainBodySource.buffer = noiseBuffer;
+      rainBodySource.loop = true;
+
+      rainBodyFilter = ctx.createBiquadFilter();
+      rainBodyFilter.type = 'bandpass';
+      rainBodyFilter.frequency.value = 1450;
+      rainBodyFilter.Q.value = 0.55;
+
+      rainPatterFilter = ctx.createBiquadFilter();
+      rainPatterFilter.type = 'highpass';
+      rainPatterFilter.frequency.value = 2600;
+      rainPatterFilter.Q.value = 0.6;
+
+      const rainPatterGain = ctx.createGain();
+      rainPatterGain.gain.value = 0.34;
+
+      rainGain = ctx.createGain();
+      rainGain.gain.value = 0.0;
+
+      rainBodySource.connect(rainBodyFilter);
+      rainBodyFilter.connect(rainGain);
+      rainBodySource.connect(rainPatterFilter);
+      rainPatterFilter.connect(rainPatterGain);
+      rainPatterGain.connect(rainGain);
+      rainGain.connect(underwaterFilter);
+      rainBodySource.start();
     }
 
     if (ctx && ctx.state === 'suspended' && !hidden) {
@@ -402,7 +439,60 @@ export function createSoundEngine() {
   }
 
   /**
-   * Continuous per-frame audio modulation synced to drivetrain, terrain surface, river & winch.
+   * Procedural rolling low-frequency thunder rumble (sub-bass + echoing lowpass crack/roll).
+   */
+  function playThunderRoll(intensity = 0.8) {
+    if (!initialized || !ctx || muted || hidden || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime;
+    const norm = clamp(intensity, 0.35, 1.0);
+    const thunderBase = (AUDIO_SPEC.thunderGain ?? 0.44) * norm;
+
+    // 1. Rolling filtered noise body with 2 organic reverberant swells over 3.8s
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    src.loop = true;
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(220 + norm * 160, now);
+    lp.frequency.exponentialRampToValueAtTime(95, now + 0.75);
+    lp.frequency.linearRampToValueAtTime(165, now + 1.35);
+    lp.frequency.exponentialRampToValueAtTime(52, now + 3.9);
+    lp.Q.value = 1.6;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(thunderBase * 0.95, now + 0.14);
+    g.gain.linearRampToValueAtTime(thunderBase * 0.45, now + 0.85);
+    g.gain.linearRampToValueAtTime(thunderBase * 0.78, now + 1.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 4.1);
+
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(underwaterFilter);
+    src.start(now);
+    src.stop(now + 4.2);
+
+    // 2. Deep sub-bass atmospheric shockwave (58 Hz -> 24 Hz)
+    const subOsc = ctx.createOscillator();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(58, now);
+    subOsc.frequency.exponentialRampToValueAtTime(24, now + 2.2);
+
+    const subGain = ctx.createGain();
+    subGain.gain.setValueAtTime(0.0001, now);
+    subGain.gain.linearRampToValueAtTime(thunderBase * 0.48, now + 0.12);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
+
+    subOsc.connect(subGain);
+    subGain.connect(underwaterFilter);
+    subOsc.start(now);
+    subOsc.stop(now + 2.5);
+  }
+
+  /**
+   * Continuous per-frame audio modulation synced to drivetrain, terrain surface, river, winch & weather.
    */
   function update({
     isPlaying = false,
@@ -412,6 +502,7 @@ export function createSoundEngine() {
     surfaceInfo = null,
     waterState = null,
     winchState = null,
+    weatherState = null,
     cameraPos = null,
   }) {
     if (!initialized || !ctx || ctx.state !== 'running') return;
@@ -540,6 +631,13 @@ export function createSoundEngine() {
     } else {
       winchGain.gain.setTargetAtTime(0.0, now, 0.06);
     }
+
+    // 6. Continuous Procedural Rain Patter
+    if (rainGain) {
+      const rainInt = clamp(weatherState?.rainIntensity || 0, 0, 1);
+      const targetRainGain = rainInt > 0.01 ? (AUDIO_SPEC.rainGain ?? 0.2) * rainInt : 0.0;
+      rainGain.gain.setTargetAtTime(targetRainGain, now, 0.16);
+    }
   }
 
   function setMuted(nextMuted) {
@@ -585,6 +683,7 @@ export function createSoundEngine() {
     playImpactThud,
     playBumpStopThud,
     playWinchClick,
+    playThunderRoll,
     setMuted,
     toggleMute,
     isMuted,
